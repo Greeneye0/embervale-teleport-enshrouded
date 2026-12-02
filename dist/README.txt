@@ -1,4 +1,4 @@
-EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.13
+EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.14
 ==========================================================================
 
 Open the world map, hold Shift and hold the left mouse button on any spot for one second.
@@ -35,7 +35,7 @@ The mod has to be on the server AND on the game of every player who wants to tel
        greeneye\map-teleport\...
 4. Start the server.
 5. Check it loaded: greeneye\loader.log in the server folder should contain
-   "Embervale Teleport 1.1.13: server companion loaded".
+   "Embervale Teleport 1.1.14: server companion loaded".
 Players: each player installs the mod on their own game as above. Players without the mod
 can still join and play; they just can't teleport, and see nothing from the mod.
 Settings: the server's own map-teleport.ini decides how teleports behave for everyone on
@@ -101,6 +101,12 @@ GOOD TO KNOW
 
 CHANGES
 -------
+1.1.14
+- Updated for the 1 December 2026 game update; works on that game version
+  again. After the update 1.1.13 switched itself off ("host bindings
+  unavailable; disabled" in greeneye\loader.log), so map teleport did nothing.
+  On a dedicated server, update the server's copy too.
+
 1.1.13
 - Hold on a map pin (a vault, a cave, a chest, a collectible) and you land at the pin itself,
   on the floor at its height, instead of on the ground above it. A pin inside rock, like a

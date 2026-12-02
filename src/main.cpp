@@ -37,7 +37,7 @@ void* currentApp=nullptr;
 // UI snapshots and the live game client are distinct objects. Use the command
 // loop's live client for world identity, player state, and command dispatch.
 void* GameClient(void* app) {
-    auto ui=app?at<void*>(app,0x352a0):nullptr;
+    auto ui=app?at<void*>(app,0x358e0):nullptr;
     return ui?at<void*>(ui,0x1b8):nullptr;
 }
 teleport::Countdown countdown;
@@ -59,7 +59,7 @@ bool Cursor(float& x,float& y) {
     x=p.x*(1080.f/r.bottom); y=p.y*(1080.f/r.bottom); return true;
 }
 void SendLine(void* client,std::string_view text) {
-    alignas(8) uint8_t command[0x410]{};command[0]=0x74;command[1]=teleport::kChatType;
+    alignas(8) uint8_t command[0x410]{};command[0]=0x78;command[1]=teleport::kChatType;
     memcpy(command+2,text.data(),text.size());at<uint16_t>(command,0x402)=uint16_t(text.size());
     // The game sends chat only while the server allows text chat, or system lines (type 4).
     // Hidden protocol lines must also reach servers with text chat off, so allow this one send.
@@ -185,12 +185,12 @@ bool MapFrame(void* widget,uint8_t* state) {
     else if(!down) Cancel("mouse released in map");
     if(CancelDown(padHold)||(!padHold&&!focused)) {Cancel("map focus or cancel key");if(!pressed)return false;}
     auto* client=GameClient(currentApp);
-    auto* currentWorld=client?at<void*>(client,0x47d4e0):nullptr;
+    auto* currentWorld=client?at<void*>(client,0x480af0):nullptr;
     auto* view=state?at<uint8_t*>(state,8):nullptr;
     if(!currentWorld||!view) {Cancel("missing world or view");return false;}
     if(countdown.active&&(owner!=state||world!=currentWorld)) Cancel("map owner or world changed");
-    float ox=at<float>(view,0x1f0)+at<float>(view,0x18c)-at<float>(view,0x1f8);
-    float oy=at<float>(view,0x1f4)+at<float>(view,0x190)-at<float>(view,0x1fc);
+    float ox=at<float>(view,0x1c8)+at<float>(view,0x188)-at<float>(view,0x1d0);
+    float oy=at<float>(view,0x1cc)+at<float>(view,0x18c)-at<float>(view,0x1d4);
     float zoom=at<float>(view,0x10),width=at<float>(view,0x38),height=at<float>(view,0x3c);
     if(clicked&&chord&&focused&&!countdown.active) {
         teleport::Destination target{};
@@ -232,7 +232,7 @@ void ApiFrame(void* app) {
     if(!apiPending.load(std::memory_order_acquire)) return;
     apiPending.store(false,std::memory_order_relaxed);
     auto* client=GameClient(app);
-    if(paused||broken||!client||!at<void*>(client,0x47d4e0)) {Log("Map Teleport: requested teleport dropped (no world)");return;}
+    if(paused||broken||!client||!at<void*>(client,0x480af0)) {Log("Map Teleport: requested teleport dropped (no world)");return;}
     Log("Map Teleport: teleport requested by a dev tool");
     Dispatch(client,apiTarget);
 }
@@ -245,7 +245,7 @@ void EndFrame(void* app) {
     else if(!Cursor(x,y)||!TravelKeyDown()||CancelDown(false)) {Cancel("dispatch focus, key release or cancel key");return;}
     if(!countdown.due(GetTickCount64())) return;
     auto* client=GameClient(app);
-    if(!client||at<void*>(client,0x47d4e0)!=world) {Cancel("dispatch world mismatch");return;}
+    if(!client||at<void*>(client,0x480af0)!=world) {Cancel("dispatch world mismatch");return;}
     auto target=countdown.target;
     Cancel(); // one dispatch per click, including across subsequent frames
     Dispatch(client,target);
@@ -253,16 +253,16 @@ void EndFrame(void* app) {
 // Queues the local player's teleport to target, as a finished map hold does.
 void Dispatch(void* client,teleport::Destination target) {
     teleport::travel::SetClient(client);
-    uint32_t entity=(at<uint32_t>(client,0x466b44)&0x3f)+1;
+    uint32_t entity=(at<uint32_t>(client,0x46a154)&0x3f)+1;
     if(watching.nonce){teleport::popup::Show(teleport::popup::Say(teleport::text::Title),teleport::popup::Say(teleport::text::InProgress),2000);return;}
     uint64_t now=GetTickCount64();
-    watching={client,at<void*>(client,0x47d4e0),0,now+500,now+35000,entity};
+    watching={client,at<void*>(client,0x480af0),0,now+500,now+35000,entity};
     auto submitted=teleport::travel::SubmitLocal(entity,target);
     if(submitted==teleport::travel::Submission::queued)watching.nonce=teleport::travel::Latest(entity).nonce;
     else if(submitted==teleport::travel::Submission::rejected) {
         watching={};teleport::popup::Show(teleport::popup::Say(teleport::text::Title),teleport::popup::Say(teleport::text::HostBusy),4000);return;
     } else {
-        auto hostMod=CheckHost(client,at<void*>(client,0x47d4e0));
+        auto hostMod=CheckHost(client,at<void*>(client,0x480af0));
         if(hostMod!=HostMod::present){
             watching={};
             teleport::popup::Show(teleport::popup::Say(teleport::text::Title),teleport::popup::Say(hostMod==HostMod::checking?teleport::text::StillChecking:teleport::text::ServerMissing),6000);
@@ -317,11 +317,11 @@ void StatusFrame(void* app) {
     PortraitTest();
 #endif
     auto current=GameClient(app);
-    auto currentWorld=current?at<void*>(current,0x47d4e0):nullptr;
+    auto currentWorld=current?at<void*>(current,0x480af0):nullptr;
     travel::SetClient(currentWorld?current:nullptr);
     // A new session can reuse the old client and world addresses, so forget the old host here.
     if(!currentWorld){watching={};link={};popup::Clear();return;}
-    uint32_t entity=(at<uint32_t>(current,0x466b44)&0x3f)+1;
+    uint32_t entity=(at<uint32_t>(current,0x46a154)&0x3f)+1;
     if(watching.nonce&&(watching.client!=current||watching.world!=currentWorld)){watching={};travel::TrackRemote(0,LocalAccount());popup::Clear();}
     auto hostMod=CheckHost(current,currentWorld);
     auto send=[&](const char* text){if(hostMod==HostMod::present)SendLine(current,text);};
@@ -408,17 +408,17 @@ GREENEYE_MOD_START {
     bool serverSide=host->side==kGreeneyeServer;
     // Every hook and call is found by signature, and bindings that do not match turn the mod off.
     // Other builds (patches, repacks with a changed header) run when the signatures match.
-    if(nt->FileHeader.TimeDateStamp!=(serverSide?0x6aeb143eu:0x6aeb144cu) || nt->OptionalHeader.SizeOfImage!=(serverSide?0x1dde000u:0x2a3f000u)) {
+    if(nt->FileHeader.TimeDateStamp!=(serverSide?0x6b0e847bu:0x6b0edfc6u) || nt->OptionalHeader.SizeOfImage!=(serverSide?0x1dfd000u:0x2a7c000u)) {
         char line[160];sprintf_s(line,"Map Teleport: untested game build (stamp %08lx, size %lx); running if its signatures match",
             nt->FileHeader.TimeDateStamp,nt->OptionalHeader.SizeOfImage);Log(line);
     }
     if(!greeneye::ClaimProcess(L"MapTeleport",host)) return false;
     if(!teleport::protection::Init(host)){Log("Map Teleport: protection bindings unavailable; disabled");return false;}
     if(!teleport::travel::Init(host)) {Log("Map Teleport: host bindings unavailable; disabled");return false;}
-    if(serverSide) {Log("Embervale Teleport 1.1.13: server companion loaded");return true;}
-    auto mapTail=host->find("48 8D AC 24 A0 F8 FF FF 48 81 EC 60 08 00 00 48 8B 05",nullptr);
-    auto loop=host->find("40 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 98 00 00 00 48 8D 81 78 4F 03 00",nullptr);
-    auto send=host->find("4C 8B DC 55 56 57 49 8D AB 18 FF FF FF",nullptr);
+    if(serverSide) {Log("Embervale Teleport 1.1.14: server companion loaded");return true;}
+    auto mapTail=host->find("48 8D AC 24 ?? F8 FF FF 48 81 EC ?? 08 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B ?? 4C 8B ?? 08 33 C9 48 8B F2",nullptr);
+    auto loop=host->find("40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC A8 00 00 00 48 8D 81 B8 55 03 00",nullptr);
+    auto send=host->find("4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF C8",nullptr);
     auto image=host->find("4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC",nullptr);
     auto view=host->find("48 8B C4 48 89 58 20 55 56 57 41 56 41 57 48 8D 68 98 48 81 EC 40 01 00 00",nullptr);
     auto play=host->find("4C 8B DC 55 49 8D AB E8 FD FF FF 48 81 EC 10 03 00 00",nullptr);
@@ -433,7 +433,7 @@ GREENEYE_MOD_START {
         iniNarrow=narrow;
         ReadBindings();
     }
-    // cmp byte [rdi+allowed],0 / jne / cmp byte [rdx+1],4 in the chat command (0x74).
+    // cmp byte [rdi+allowed],0 / jne / cmp byte [rdx+1],4 in the chat command (0x78).
     if(auto check=host->find("80 BF ?? ?? ?? ?? 00 75 ?? 80 7A 01 04",nullptr))host->read(check+2,&textChatAllowed,4);
     if(textChatAllowed<=0||textChatAllowed>0x800000){textChatAllowed=0;Log("Map Teleport: chat permission check not found; remote teleport needs text chat on the server");}
     dispatch=reinterpret_cast<DispatchFn>(send);draw=reinterpret_cast<DrawFn>(image);updateView=reinterpret_cast<ViewFn>(view);
@@ -441,7 +441,7 @@ GREENEYE_MOD_START {
     nextLoop=reinterpret_cast<LoopFn>(host->hook(loop,reinterpret_cast<void*>(LoopHook),13,nullptr,0));
     nextPlay=reinterpret_cast<LoopFn>(host->hook(play,reinterpret_cast<void*>(PlayHook),18,nullptr,0));
     if(!nextMap||!nextLoop||!nextPlay) {paused=true;Log("Map Teleport: hook installation failed");return false;}
-    Log("Embervale Teleport 1.1.13: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
+    Log("Embervale Teleport 1.1.14: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
 }
 // Dev tools: teleport the local player to world x / z (metres), landing like a map hold. 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequest(double x,double z) {
