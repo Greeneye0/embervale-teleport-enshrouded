@@ -12,7 +12,7 @@ for m in json.loads(Path('MapTeleport/build/live-modules.json').read_text(encodi
  def rd(a,n):
   b=ctypes.create_string_buffer(n);assert k.ReadProcessMemory(h,a,b,n,None);return b.raw
  def val(name,n):return rd(m['address']+sym(name),n)
- client=struct.unpack('<Q',val('client',8))[0];world=struct.unpack('<Q',rd(client+0x47d4e0,8))[0]
+ client=struct.unpack('<Q',val('client',8))[0];world=struct.unpack('<Q',rd(client+0x480af0,8))[0]
  pos=struct.unpack('<qqq',rd(world+0x2c08,24));status=val('remoteStatus',48);ground=struct.unpack_from('<qqq',status,24)
  print('status',status.hex(),'position metres',[x/2**32 for x in pos],'ground metres',[x/2**32 for x in ground]);print('ack',val('predictionAck',4).hex(),'landingSince',val('predictedLandingSince',8).hex());k.CloseHandle(h)
 

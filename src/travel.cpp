@@ -588,7 +588,7 @@ int HostChat(void* store,uint8_t type,uint64_t* text,uint32_t senderHandle,uint6
         // The server stamps the native player handle and account ID on replies.
         // That account ID is NOT the Steam ID returned by LocalAccount(). Use
         // the full native handle (including generation), never just its slot.
-        auto ownHandle=at<uint32_t>(cl,0x466b44);
+        auto ownHandle=at<uint32_t>(cl,0x46a154);
         if(!ownHandle||senderHandle!=ownHandle||!account)return 2;
         if(line==kHelloReply){if(!hostAnswered.exchange(true))Log("Map Teleport: host answered; remote teleport enabled");return 2;}
         if(line==kHelloReply2){hostAnswered=true;if(!hostPins.exchange(true))Log("Map Teleport: host takes map pin targets");return 2;}
@@ -725,7 +725,7 @@ bool HostTakesPins(){return hostPins.load();}
 void SetClient(void* c){
     auto previous=client.exchange(c);
     if(previous!=c){hostAnswered=false;hostPins=false;}
-    if(c){localEntity=(at<uint32_t>(c,0x466b44)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(at<void*>(c,0x4671d0));std::lock_guard guard(lock);remoteAccount=localAccount;}}
+    if(c){localEntity=(at<uint32_t>(c,0x46a154)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(at<void*>(c,0x46a7e0));std::lock_guard guard(lock);remoteAccount=localAccount;}}
     else{localEntity=0;localAccount=0;std::lock_guard guard(lock);for(auto& source:probeTerrainSources)source={};if(predictedStorage&&protection::Disable(predictedStorage,predictedEntity)){predictedStorage=nullptr;predictionAck=0;}remoteStatus={};}
 }
 Result Latest(uint32_t entity){std::lock_guard guard(lock);for(auto result:results)if(result.entity==entity)return result;return {};}

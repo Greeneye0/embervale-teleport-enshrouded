@@ -1,0 +1,1 @@
+- Updated for the 1 December 2026 game update; works on that game version again. After the update 1.1.13 switched itself off ("host bindings unavailable; disabled" in greeneye\loader.log), so map teleport did nothing. On a dedicated server, update the server's copy too.
