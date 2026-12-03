@@ -15,7 +15,8 @@ unsigned ClientProtectionAck();
 // True means the request was queued on this process's authoritative world.
 bool Local(uint32_t entity, Destination position);
 enum class Submission { remote, queued, rejected };
-Submission SubmitLocal(uint32_t entity,Destination position);
+// level set: a dungeon map's level; the host lands on a floor inside it.
+Submission SubmitLocal(uint32_t entity,Destination position,Level level={});
 void SetClient(void* client);
 // True while this process runs the world the local player is in (offline or hosting).
 bool HostsWorld();
@@ -23,6 +24,12 @@ bool HostsWorld();
 bool HostAnswered();
 // True once the remote host answered kHello2: it takes /mt2 pin targets.
 bool HostTakesPins();
+// True once the remote host answered kHello3: it takes /mt3 dungeon level targets.
+bool HostTakesLevels();
+// True once the remote host answered kHello4: it takes /mt4 teleport pad targets (land beside the pad).
+bool HostTakesBeside();
+// True once the remote host answered kHello5: it takes /mt5 chest targets (land about 2 m from the chest).
+bool HostTakesClose();
 bool Prepare();
 void Resume();
 }

@@ -171,10 +171,10 @@ int main(int argc,char** argv){
     Destination target{200LL*4294967296LL,0,900LL*4294967296LL};
     if(prankMode) {
         bool remote=variant=="remote",restart=variant=="restart",disconnect=variant=="disconnect",failedMove=variant=="failed-move";
-        std::vector<uint8_t> clientData(0x47d4e8),serverData(0x1e0+16*0x148);
+        std::vector<uint8_t> clientData(0x480af8),serverData(0x1e0+16*0x148);
         if(variant=="prediction") {
             testAccount=456;int clientStore=0,predictedWorldStorage=0;
-            Put<uint32_t>(clientData.data(),0x466b44,0x40);
+            Put<uint32_t>(clientData.data(),0x46a154,0x40);
             std::vector<uint8_t> clientWorld(0x2c20);
             Put(clientData.data(),0xf8,static_cast<void*>(&clientStore));Put(clientData.data(),0x47d4e0,clientWorld.data());
             SetClient(clientData.data());TrackRemote(900,456);
@@ -206,7 +206,7 @@ int main(int argc,char** argv){
         }
         Put<uint32_t>(serverData.data(),0x1e0,1);Put<uint32_t>(serverData.data(),0x1f8,1);Put<uint64_t>(serverData.data(),0x228,123);
         receiveHook(serverData.data());
-        if(!remote){testAccount=123;Put(clientData.data(),0x4671d0,static_cast<void*>(manager));SetClient(clientData.data());}
+        if(!remote){testAccount=123;Put(clientData.data(),0x46a7e0,static_cast<void*>(manager));SetClient(clientData.data());}
         auto chat=[&](const char* line){uint64_t text[]={reinterpret_cast<uint64_t>(line),strlen(line)},result=0,time=0;appendHook(reinterpret_cast<uint8_t*>(&result),serverData.data(),teleport::kChatType,text,0,0,0,123,&time);};
         auto tick=[&](uint64_t elapsed=0) {
             testNow+=elapsed;cursor=0;yieldEntity=true;
@@ -325,7 +325,7 @@ int main(int argc,char** argv){
     assert(Prepare());assert(!Local(1,target));Resume();
     // Exercise the actual chat hook, including account/nonce isolation and host
     // suppression of packets pretending to be host responses.
-    std::vector<uint8_t> server(0x1e0+16*0x148),localClient(0x4671d8);
+    std::vector<uint8_t> server(0x1e0+16*0x148),localClient(0x480af8);
     Put<uint32_t>(server.data(),0x1e0,1);Put<uint32_t>(server.data(),0x1f8,1);Put<uint64_t>(server.data(),0x228,123);
     receiveHook(server.data());
     auto chat=[&](void* store,const char* line,uint64_t account){uint64_t text[]={reinterpret_cast<uint64_t>(line),strlen(line)},result=99,time=0;appendHook(reinterpret_cast<uint8_t*>(&result),store,teleport::kChatType,text,0,0,account==456?0x80:0x40,account,&time);};
@@ -339,7 +339,7 @@ int main(int argc,char** argv){
      appendHook(reinterpret_cast<uint8_t*>(&result),server.data(),0,text,0,0,0x40,123,&time);assert(appended=="/mtp1 777");}
     // The host answers the one-time hello in place of the hello line itself.
     chat(server.data(),"/mth1",123);assert(appended==teleport::kHelloReply);
-    int clientStore=0;Put<uint32_t>(localClient.data(),0x466b44,0x40);Put(localClient.data(),0xf8,static_cast<void*>(&clientStore));SetClient(localClient.data());
+    int clientStore=0;Put<uint32_t>(localClient.data(),0x46a154,0x40);Put(localClient.data(),0xf8,static_cast<void*>(&clientStore));SetClient(localClient.data());
     assert(!HostAnswered());
     before=appendCount;chat(&clientStore,"/mts1 0 hello",456);assert(!HostAnswered()&&appendCount==before); // another player's reply
     chat(&clientStore,"/mts1 0 hello",123);assert(HostAnswered()&&appendCount==before);                   // own reply, consumed

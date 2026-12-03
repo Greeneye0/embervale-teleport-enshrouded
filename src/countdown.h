@@ -3,6 +3,11 @@
 #include <cstdint>
 namespace teleport {
 struct Destination { int64_t x, y, z; };
+// A height band to land in (32.32 metres; low 0: none): the level a dungeon map shows.
+// A dungeon map's height band to land in. beside: the spot is a teleport pad, so land beside it, never on it (it
+// could set the pad off): its own column and anything under 3 m from it are left out (travel PinFloor).
+// close: with beside, a chest: land about 2 m from it (a pad or trap keeps 3 m off).
+struct Level { int64_t low{}, high{}; bool beside{}, close{}; explicit operator bool() const { return low>0&&high>low; } };
 inline bool Convert(float sx,float sy,float ox,float oy,float zoom,float width,float height,Destination& out) {
     if (!std::isfinite(zoom)||zoom<=0 || !std::isfinite(width)||!std::isfinite(height)||width<=0||height<=0||width>100000||height>100000) return false;
     double x=(double(sx)-ox)/zoom, z=height-(double(sy)-oy)/zoom;

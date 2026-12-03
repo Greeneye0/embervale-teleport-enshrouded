@@ -58,6 +58,36 @@ int main() {
  assert(request.nonce==7&&request.position.x==p.x&&request.position.y==4294967296000LL&&request.position.z==p.z);
  for(auto bad:{"/mt2 7 1 0 2","/mt2 7 1 -5 2","/mt2 7 1 2","/mt2 7 1 2 3 4","/mt2 0 1 2 3","/mt2 7 1 429496729600001 3","/mt3 7 1 2 3"})
      assert(!ParseRequest(bad,request));
+ {   // /mt3: a dungeon map's level (low, high), at most 64 m tall.
+     assert(ParseRequest("/mt3 9 858993459200 3865470566400 3908420239360 3865470566400",request)); // 900 to 910 m
+     assert(request.nonce==9&&request.position.y==0&&request.level.low==3865470566400LL&&request.level.high==3908420239360LL&&request.level);
+     for(auto bad:{"/mt3 9 1 0 5 2","/mt3 9 1 5 5 2","/mt3 9 1 6 5 2","/mt3 9 1 5 2","/mt3 9 1 4294967296 300647710720 2"})
+         assert(!ParseRequest(bad,request));
+     assert(ParseRequest("/mt1 1 2 3",request)&&!request.level);
+     assert(ParseRequest("/mt3 9 858993459200 3865470566400 3908420239360 3865470566400",request)&&!request.level.beside);
+ }
+ {   // /mt4: a level beside a teleport pad, the same fields as /mt3.
+     assert(ParseRequest("/mt4 9 858993459200 3865470566400 3908420239360 3865470566400",request));
+     assert(request.level&&request.level.beside&&request.position.y==0&&request.level.high==3908420239360LL);
+     for(auto bad:{"/mt4 9 1 0 5 2","/mt4 9 1 5 2","/mt4 9 1 4294967296 300647710720 2"})
+         assert(!ParseRequest(bad,request));
+     assert(!request.level.close||true);
+     assert(ParseRequest("/mt4 9 858993459200 3865470566400 3908420239360 3865470566400",request)&&!request.level.close);
+     // /mt5: a chest, close beside it
+     assert(ParseRequest("/mt5 9 858993459200 3865470566400 3908420239360 3865470566400",request));
+     assert(request.level&&request.level.beside&&request.level.close&&request.position.y==0);
+     assert(!ParseRequest("/mt5 9 1 5 2",request));
+ }
+ {   // A level's floor: rays from 2.5 m over its top down to 2 m over its bottom, every 3 m; the floor inside the band.
+     constexpr int64_t m=4294967296LL;double starts[24];
+     Level level{900*m,910*m};
+     int n=FloorStarts(0,level,starts);
+     assert(n==4&&starts[0]==912.5&&starts[3]==903.5);
+     assert(FloorFits(level.low,level.high,int64_t(906.5*m),901*m)&&!FloorFits(level.low,level.high,int64_t(906.5*m),899*m));
+     assert(!FloorFits(level.low,level.high,int64_t(902.5*m),901*m)); // under a low ceiling: no headroom
+     n=FloorStarts(1000*m,Level{},starts);assert(n==3&&starts[0]==1002.5&&starts[2]==1006.0);
+     assert(FloorStarts(0,Level{100*m,164*m},starts)==22);
+ }
  {   // A map pin's floor: open air above it, 12 m under to 3 m over the pin.
      constexpr int64_t m=4294967296LL;int64_t pin=1112*m;
      assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin));            // floor right under the pin
@@ -103,6 +133,8 @@ int main() {
          std::string_view value=text::Get(text::Lang(lang),text::Id(id));assert(!value.empty());
          auto percent=value.find('%');
          if(id==text::Countdown)assert(percent!=value.npos&&value.substr(percent,2)=="%u"&&value.find('%',percent+1)==value.npos);
+         else if(id==text::PreparingNamed)assert(percent!=value.npos&&value.substr(percent,2)=="%s"&&value.find('%',percent+1)==value.npos);
+         else if(id==text::InDungeon)assert(percent==value.npos&&value.find("{1}")!=value.npos&&value.find("{2}")!=value.npos);
          else assert(percent==value.npos);
          std::string flat,joined;for(char ch:value)if(ch!=' ')flat+=ch;
          for(const auto& line:popup::Wrap(value)) {

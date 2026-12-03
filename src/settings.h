@@ -28,7 +28,8 @@ inline int ReadLanguage(const wchar_t* absolutePath) {
     std::string code;for(auto* c=value;*c;++c)code+=*c<128?char(*c):'?';
     return text::ParseCode(code);
 }
-// [Controller] Button: the XInput button held for one second to travel to the map's centre.
+// [Controller] Button (old files; [Keys] Travel's Pad: part replaced it): only Off still counts, any one button
+// moves to LT+RT (main.cpp ReadBindings).
 // 0 = off. Unknown names keep the default, Y.
 inline unsigned ParseControllerButton(std::wstring_view value) {
     while(!value.empty()&&iswspace(value.front()))value.remove_prefix(1);

@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _CRT_RAND_S
+#include <span>
 #include "travel.h"
 #include "protocol.h"
 #include "terrain.h"
@@ -45,7 +46,7 @@ bool boundsKnown=false;
 Entity entityOf{}; Dirty dirty{}; TerrainRay ray{}; Receive receive{}; Append append{};
 std::atomic<void*> client{};
 std::atomic<void*> server{};
-std::atomic<bool> hostAnswered{},hostPins{};
+std::atomic<bool> hostAnswered{},hostPins{},hostLevels{},hostBeside{},hostClose{};
 std::atomic<bool> paused{false},faulted{false};
 std::mutex lock;
 enum class Stage { none, resolving, injecting, armed, applying, cancelling, journey };
@@ -57,7 +58,8 @@ struct Pending {
     uint64_t retryAfter{};
     uint64_t armedAt{};bool applied{}; // when the game accepted the cast; whether its Teleport arrived
     int64_t groundY{};bool groundRead{},groundLogged{},pitChecked{};uint64_t pitSince{}; // ground confirmation, see Ground()
-    int64_t pinX{},pinY{},pinZ{}; // a map pin (pinY 0: none); Ground() looks for the floor near it first
+    int64_t pinX{},pinY{},pinZ{}; // a map pin (pinY 0: none) or a level's spot; Ground() looks for the floor near it first
+    Level level{}; // a dungeon map's level: the floor is searched in this band instead of round pinY
     uint8_t transform[56]{};bool haveTransform=false;
 };
 Pending requests[16]{};
@@ -159,49 +161,82 @@ bool Opening(Pending& p,Destination first,Destination& target) {
     }
     p.pitChecked=true;return true;
 }
-// The floor in one column near a map pin's height: cast down from 2.5 m above the pin, then from
-// 4 and 6 m when that start is inside rock; the first surface PinFloorFits accepts.
-Surface PinColumn(int64_t pinY,Destination& at,const char** reason) {
-    for(double lift:{2.5,4.0,6.0}) {
+// The floor in one column: rays from FloorStarts down, the first surface FloorFits accepts (round a
+// pin: 12 m under to 3 m over it; in a level: inside its band).
+Surface PinColumn(const Pending& p,Destination& at,const char** reason) {
+    constexpr int64_t metre=4294967296LL;
+    double starts[24];int n=FloorStarts(p.pinY,p.level,starts);
+    int64_t low=p.level?p.level.low:p.pinY-12*metre,high=p.level?p.level.high:p.pinY+3*metre;
+    for(int i=0;i<n;++i) {
         auto probe=at;int64_t top=0;
-        auto surface=TopSurface(ray,hostWorld.terrain,hostWorld.realm,probe,reason,&top,Metres(pinY)+lift);
+        auto surface=TopSurface(ray,hostWorld.terrain,hostWorld.realm,probe,reason,&top,starts[i]);
         if(surface==Surface::loading)return surface;
-        if(surface!=Surface::ready||!PinFloorFits(pinY,top,probe.y))continue;
+        if(surface!=Surface::ready||!FloorFits(low,high,top,probe.y))continue;
         if(boundsKnown&&!PlausibleGround(true,bounds,probe,0))continue;
         at=probe;return Surface::ready;
     }
     return Surface::invalid;
 }
-// A map pin's floor. The pin's own column first; a pin inside rock (a fossil in a cave wall, an ore
-// vein) has no open floor over it, so then rings 2 to 9 m around it, eight points each: the nearest
-// ring with a floor, and on it the floor nearest the pin's height. Always searched from the pin's
-// own spot (p.pinX/pinZ), so the second reading repeats the first. Read twice, like Ground().
-// Invalid means no usable floor near the pin; the request then lands on the top surface.
+// A map pin's floor, or a floor in a dungeon map's level. The spot's own column first; a pin inside
+// rock (a fossil in a cave wall, an ore vein) or a spot on a wall has no open floor over it, so then
+// rings 2 to 9 m around it, eight points each: the nearest ring with a floor, and on it the floor
+// nearest the pin's height (a level: its top). Always searched from the spot itself (p.pinX/pinZ),
+// so the second reading repeats the first. Read twice, like Ground(). Invalid means no usable floor;
+// the request then lands on the top surface.
 Surface PinFloor(Pending& p,Destination& target,const char** reason) {
-    Destination pin{p.pinX,p.pinY,p.pinZ},best{};bool found=false;double away=0;
-    auto here=pin;auto surface=PinColumn(p.pinY,here,reason);
-    if(surface==Surface::loading){p.groundRead=false;return surface;}
-    if(surface==Surface::ready){best=here;found=true;}
-    for(double radius:{2.0,3.5,5.0,7.0,9.0}) {
+    constexpr int64_t metre=4294967296LL;
+    // beside a teleport pad: aim at the pad's own height (the band's top is 3 m over it), never on it
+    const int64_t aim=p.level.beside?p.level.high-3*metre:p.level?p.level.low+(p.level.high-p.level.low)/2:p.pinY;
+    Destination spot{p.pinX,aim,p.pinZ},best{};bool found=false;double away=0;
+    Surface surface=Surface::invalid;
+    if(!p.level.beside) {
+        auto here=spot;surface=PinColumn(p,here,reason);
+        if(surface==Surface::loading){p.groundRead=false;return surface;}
+        if(surface==Surface::ready){best=here;found=true;}
+    }
+    // (a chest: from 2 m, as close as it stands clear of the chest; a pad or trap: from 3 m)
+    static constexpr double kRings[]={2.0,3.5,5.0,7.0,9.0},kBesideRings[]={3.0,4.0,5.0,7.0,9.0},kCloseRings[]={2.0,2.5,3.0,4.0,5.0,7.0,9.0};
+    std::span<const double> rings=p.level.close?std::span<const double>(kCloseRings):p.level.beside?std::span<const double>(kBesideRings):std::span<const double>(kRings);
+    for(double radius:rings) {
         if(found)break;
         for(size_t i=0;i<8;++i) {
             double angle=double(i)*0.78539816339744831;
-            auto point=pin;point.x+=int64_t(radius*std::cos(angle)*4294967296.0);point.z+=int64_t(radius*std::sin(angle)*4294967296.0);
-            surface=PinColumn(p.pinY,point,reason);
+            auto point=spot;point.x+=int64_t(radius*std::cos(angle)*4294967296.0);point.z+=int64_t(radius*std::sin(angle)*4294967296.0);
+            surface=PinColumn(p,point,reason);
             if(surface==Surface::loading){p.groundRead=false;return surface;}
             if(surface!=Surface::ready)continue;
-            auto off=[&](const Destination& d){return d.y>p.pinY?d.y-p.pinY:p.pinY-d.y;};
+            auto off=[&](const Destination& d){return d.y>aim?d.y-aim:aim-d.y;};
             if(!found||off(point)<off(best)){best=point;found=true;away=radius;}
         }
     }
     if(!found) {
-        char line[160];sprintf_s(line,"Map Teleport: no open floor near the map pin (%.1f m, within 9 m); landing on the surface",Metres(p.pinY));Log(line);
+        {   // what the spot's own column holds, ray by ray (start: hit, or why none), for a failed search
+            char rays[480];int used=sprintf_s(rays,"Map Teleport: rays at the spot:");
+            double starts[24];int n=FloorStarts(p.pinY,p.level,starts);
+            for(int i=0;i<n&&used>0&&used<int(sizeof rays)-40;++i) {
+                auto probe=spot;int64_t top=0;const char* why=nullptr;
+                auto got=TopSurface(ray,hostWorld.terrain,hostWorld.realm,probe,&why,&top,starts[i]);
+                int add=got==Surface::ready?sprintf_s(rays+used,sizeof rays-used," %.1f->%.1f",starts[i],Metres(probe.y)):
+                                             sprintf_s(rays+used,sizeof rays-used," %.1f->none",starts[i]);
+                if(add<=0)break;used+=add;
+            }
+            Log(rays);
+        }
+        char line[200];
+        // From a dungeon map the top surface is the roof of the dungeon or a drop beside it (a teleport there
+        // killed the player, 2026-11-25): the request is cancelled instead.
+        if(p.level)sprintf_s(line,"Map Teleport: no open floor in the dungeon level (%.1f to %.1f m, within 9 m); teleport cancelled",Metres(p.level.low),Metres(p.level.high));
+        else sprintf_s(line,"Map Teleport: no open floor near the map pin (%.1f m, within 9 m); landing on the surface",Metres(p.pinY));
+        Log(line);
         target.x=p.pinX;target.z=p.pinZ;p.pinY=0;p.groundRead=false;return Surface::invalid;
     }
     target=best;
     if(!p.groundRead||!SameGround(p.groundY,target.y)){p.groundRead=true;p.groundY=target.y;return Surface::checking;}
     if(!p.groundLogged) {
-        char line[200];sprintf_s(line,"Map Teleport: map pin at %.1f m; landing on the floor at %.1f m, %.0f m from the pin",Metres(p.pinY),Metres(target.y),away);
+        char line[200];
+        if(p.level.beside)sprintf_s(line,"Map Teleport: pin to land beside at %.1f m (a pad, chest or trap); landing on the floor at %.1f m, %.0f m from it",Metres(aim),Metres(target.y),away);
+        else if(p.level)sprintf_s(line,"Map Teleport: dungeon level %.1f to %.1f m; landing on the floor at %.1f m, %.0f m from the spot",Metres(p.level.low),Metres(p.level.high),Metres(target.y),away);
+        else sprintf_s(line,"Map Teleport: map pin at %.1f m; landing on the floor at %.1f m, %.0f m from the pin",Metres(p.pinY),Metres(target.y),away);
         Log(line);p.groundLogged=true;
     }
     return Surface::ready;
@@ -211,7 +246,10 @@ Surface PinFloor(Pending& p,Destination& target,const char** reason) {
 // would send the player to their altar. Readings must agree on two consecutive ticks, so a
 // value read the moment terrain cells finish loading is never used on its own.
 Surface Ground(Pending& p,Destination& target,const char** reason=nullptr) {
-    if(p.pinY){auto surface=PinFloor(p,target,reason);if(surface!=Surface::invalid)return surface;}
+    if(p.pinY||p.level){
+        auto surface=PinFloor(p,target,reason);
+        if(surface!=Surface::invalid||p.level){if(reason&&surface==Surface::invalid)*reason="no open floor in the dungeon level";return surface;}
+    }
     int64_t top=0;auto first=target;
     auto surface=TopSurface(ray,hostWorld.terrain,hostWorld.realm,target,reason,&top);
     if(surface==Surface::ready&&!PlausibleGround(boundsKnown,bounds,target,top)) {
@@ -247,7 +285,8 @@ bool Queue(uint32_t entity,uint64_t account,Request request) {
         if(p.stage==Stage::none) {
             p={Stage::resolving,entity,account,request.nonce,now+30000,nullptr,request.position,settings.deluxe};
             p.pinY=request.position.y>0?request.position.y:0;p.pinX=request.position.x;p.pinZ=request.position.z;
-            if(auto visit=history.find(account);visit&&!visit->complete){p.recovery=true;p.target=visit->ground;p.pinY=0;}
+            p.level=request.level?request.level:Level{};if(p.level)p.pinY=0;
+            if(auto visit=history.find(account);visit&&!visit->complete){p.recovery=true;p.target=visit->ground;p.pinY=0;p.level={};}
             Record(p,Outcome::pending);return true;
         }
     }
@@ -588,10 +627,13 @@ int HostChat(void* store,uint8_t type,uint64_t* text,uint32_t senderHandle,uint6
         // The server stamps the native player handle and account ID on replies.
         // That account ID is NOT the Steam ID returned by LocalAccount(). Use
         // the full native handle (including generation), never just its slot.
-        auto ownHandle=at<uint32_t>(cl,0x466b44);
+        auto ownHandle=at<uint32_t>(cl,0x46a154/*0x466b44 before 2026-12-01*/);
         if(!ownHandle||senderHandle!=ownHandle||!account)return 2;
         if(line==kHelloReply){if(!hostAnswered.exchange(true))Log("Map Teleport: host answered; remote teleport enabled");return 2;}
         if(line==kHelloReply2){hostAnswered=true;if(!hostPins.exchange(true))Log("Map Teleport: host takes map pin targets");return 2;}
+        if(line==kHelloReply3){hostAnswered=true;if(!hostLevels.exchange(true))Log("Map Teleport: host takes dungeon level targets");return 2;}
+        if(line==kHelloReply4){hostAnswered=true;if(!hostBeside.exchange(true))Log("Map Teleport: host takes teleport pad targets");return 2;}
+        if(line==kHelloReply5){hostAnswered=true;if(!hostClose.exchange(true))Log("Map Teleport: host takes chest targets");return 2;}
         Status status{};if(ParseStatus(line,status)) {
             std::lock_guard guard(lock);
             for(auto completed:completedRemote)if(completed&&completed==status.nonce)return 2;
@@ -610,6 +652,9 @@ int HostChat(void* store,uint8_t type,uint64_t* text,uint32_t senderHandle,uint6
     if(line.starts_with("/mts1 "))return 2;
     if(line==kHello){memcpy(answer,kHelloReply.data(),kHelloReply.size());answer[kHelloReply.size()]=0;return 1;}
     if(line==kHello2){memcpy(answer,kHelloReply2.data(),kHelloReply2.size());answer[kHelloReply2.size()]=0;return 1;}
+    if(line==kHello3){memcpy(answer,kHelloReply3.data(),kHelloReply3.size());answer[kHelloReply3.size()]=0;return 1;}
+    if(line==kHello4){memcpy(answer,kHelloReply4.data(),kHelloReply4.size());answer[kHelloReply4.size()]=0;return 1;}
+    if(line==kHello5){memcpy(answer,kHelloReply5.data(),kHelloReply5.size());answer[kHelloReply5.size()]=0;return 1;}
     uint64_t nonce=0;NoticePhase phase=NoticePhase::failed;Status reply{};
     if(line.starts_with("/mtp1 ")||line.starts_with("/mta1 ")) {
         unsigned acknowledgement=0;
@@ -628,7 +673,7 @@ int HostChat(void* store,uint8_t type,uint64_t* text,uint32_t senderHandle,uint6
         for(auto result:results)if(id&&result.entity==id&&result.account==account&&result.nonce==nonce) {
             phase=PhaseOf(result.outcome);break;
         }
-    } else if(line.starts_with("/mt1 ")||line.starts_with("/mt2 ")) {
+    } else if(line.starts_with("/mt1 ")||line.starts_with("/mt2 ")||line.starts_with("/mt3 ")||line.starts_with("/mt4 ")||line.starts_with("/mt5 ")) {
         Request r;if(!ParseRequest(line,r))return 2;
         nonce=r.nonce;if(Queue(SenderEntity(account),account,r))phase=NoticePhase::waiting;
     } else return 0;
@@ -682,9 +727,9 @@ bool Init(const GreeneyeHost* host) {
 bool Local(uint32_t entity,Destination position) {
     return SubmitLocal(entity,position)==Submission::queued;
 }
-Submission SubmitLocal(uint32_t entity,Destination position) {
+Submission SubmitLocal(uint32_t entity,Destination position,Level level) {
     {std::lock_guard guard(lock);if(!hostWorld.storage||GetTickCount64()-hostWorld.seen>2000)return Submission::remote;}
-    return Queue(entity,localAccount.load(),{GetTickCount64(),position})?Submission::queued:Submission::rejected;
+    return Queue(entity,localAccount.load(),{GetTickCount64(),position,level})?Submission::queued:Submission::rejected;
 }
 bool HostsWorld(){std::lock_guard guard(lock);return hostWorld.storage&&GetTickCount64()-hostWorld.seen<=2000;}
 int ProbeTerrain(TerrainProbe* probe) {
@@ -722,10 +767,13 @@ int SafeProbeTerrain(TerrainProbe* probe) {
 }
 bool HostAnswered(){return hostAnswered.load();}
 bool HostTakesPins(){return hostPins.load();}
+bool HostTakesLevels(){return hostLevels.load();}
+bool HostTakesBeside(){return hostBeside.load();}
+bool HostTakesClose(){return hostClose.load();}
 void SetClient(void* c){
     auto previous=client.exchange(c);
-    if(previous!=c){hostAnswered=false;hostPins=false;}
-    if(c){localEntity=(at<uint32_t>(c,0x466b44)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(at<void*>(c,0x4671d0));std::lock_guard guard(lock);remoteAccount=localAccount;}}
+    if(previous!=c){hostAnswered=false;hostPins=false;hostLevels=false;hostBeside=false;hostClose=false;}
+    if(c){localEntity=(at<uint32_t>(c,0x46a154/*0x466b44 before 2026-12-01*/)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(at<void*>(c,0x46a7e0/*0x4671d0 before 2026-12-01*/));std::lock_guard guard(lock);remoteAccount=localAccount;}}
     else{localEntity=0;localAccount=0;std::lock_guard guard(lock);for(auto& source:probeTerrainSources)source={};if(predictedStorage&&protection::Disable(predictedStorage,predictedEntity)){predictedStorage=nullptr;predictionAck=0;}remoteStatus={};}
 }
 Result Latest(uint32_t entity){std::lock_guard guard(lock);for(auto result:results)if(result.entity==entity)return result;return {};}

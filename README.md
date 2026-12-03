@@ -21,7 +21,7 @@ Download and install instructions: see the Nexus Mods page. The player-facing re
 Needs Visual Studio 2022 Build Tools (x64).
 
 ```
-build.bat          -> bin\loader\map-teleport.dll, mod.json, map-teleport.ini
+build.bat          -> bin\loader\map-teleport.dll (map-teleport.ini built in, written on first start), mod.json
 tools\tests.bat    -> simulations plus signature checks (needs the game and server installed, and Python with pefile)
 ```
 

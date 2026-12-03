@@ -46,9 +46,26 @@ inline bool PlausibleGround(bool boundsKnown,const WorldBounds& bounds,Destinati
 // at least two metres between its start and the hit, and the hit must lie between 12 m under
 // and 3 m over the pin. Anything else (a start inside rock, a roof far above a vault's pin, a
 // drop far below it) is not the pin's floor.
+inline bool FloorFits(int64_t low,int64_t high,int64_t rayTop,int64_t floor){
+    constexpr int64_t metre=4294967296LL;
+    return rayTop-floor>=2*metre&&floor>=low&&floor<=high;
+}
 inline bool PinFloorFits(int64_t pinY,int64_t rayTop,int64_t floor){
     constexpr int64_t metre=4294967296LL;
-    return rayTop-floor>=2*metre&&floor>=pinY-12*metre&&floor<=pinY+3*metre;
+    return FloorFits(pinY-12*metre,pinY+3*metre,rayTop,floor);
+}
+// Where the rays for a floor start: over a pin 2.5, 4 and 6 m above it (a start inside rock moves
+// up); in a level, from 2.5 m over its top down to 2 m over its bottom, every 3 m (a start inside
+// the slab between two levels moves down into the level). Returns the count (at most 24).
+inline int FloorStarts(int64_t pinY,Level level,double* out) {
+    constexpr double metre=4294967296.0;
+    int n=0;
+    if(level) {
+        for(double y=double(level.high)/metre+2.5;y>=double(level.low)/metre+2.0&&n<24;y-=3.0)out[n++]=y;
+        return n;
+    }
+    for(double lift:{2.5,4.0,6.0})out[n++]=double(pinY)/metre+lift;
+    return n;
 }
 // Two ground readings on consecutive ticks must agree within half a metre.
 inline bool SameGround(int64_t a,int64_t b){constexpr int64_t half=4294967296LL/2;return (a>b?a-b:b-a)<=half;}

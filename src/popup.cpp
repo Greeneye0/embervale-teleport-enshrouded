@@ -45,7 +45,7 @@ void Fill(Box& box,uint32_t color) {
 }
 void Line(const std::string& value,void* assets,uint32_t color,uint64_t visible=~uint64_t(0)) {
     auto text=MakeText(value.c_str());alignas(16) uint8_t buffer[0x400]{};
-    label(buffer,&text,static_cast<uint8_t*>(assets)+0x10bbc,0);
+    label(buffer,&text,static_cast<uint8_t*>(assets)+0x111e4/*small text style; 0x10bbc before 2026-12-01*/,0);
     buffer[0x3d]=1;at<uint32_t>(buffer,0xb0)=color;at<float>(buffer,0xb4)=1;
     // Native EndLabel uses +0xa0 as its visible-glyph limit (normally -1).
     // Shape and measure the complete line once, then reveal glyphs without
@@ -187,7 +187,9 @@ void DrawRing(float x,float y,float progress) {
     if(!ready)return;
     if(root&&*root)DetectLanguage(at<void*>(*root,200));
     auto name=MakeText("embervaleTeleportCursor");alignas(16) uint8_t frame[0x400]{};
-    layer(frame,&name,1,0x16,-1,0);
+    // Order 0x19: over The Worst Map Mod's overlay (0x16, drawn after this, whose dungeon maps are
+    // opaque and covered the ring) and its cards (0x18).
+    layer(frame,&name,1,0x19,-1,0);
     Widget parent;named(parent.raw,&name);opaque(parent.raw);
     for(int i=0;i<96;++i) {
         float angle=float(i)*6.28318530718f/96-1.57079632679f;

@@ -1,4 +1,4 @@
-EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.13
+EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.14
 ==========================================================================
 
 Open the world map, hold Shift and hold the left mouse button on any spot for one second.
@@ -16,7 +16,6 @@ INSTALL
 3. Copy everything from this zip into that folder, keeping the folders:
        dbgcore.dll                              next to enshrouded.exe
        greeneye\map-teleport\map-teleport.dll
-       greeneye\map-teleport\map-teleport.ini
        greeneye\map-teleport\mod.json
 4. Start the game, open the map, hold Shift and hold the left mouse button on a spot.
 
@@ -35,15 +34,23 @@ The mod has to be on the server AND on the game of every player who wants to tel
        greeneye\map-teleport\...
 4. Start the server.
 5. Check it loaded: greeneye\loader.log in the server folder should contain
-   "Embervale Teleport 1.1.13: server companion loaded".
+   "Embervale Teleport 1.1.14: server companion loaded".
 Players: each player installs the mod on their own game as above. Players without the mod
 can still join and play; they just can't teleport, and see nothing from the mod.
 Settings: the server's own map-teleport.ini decides how teleports behave for everyone on
 that server; each player's own ini only decides whether their notices are shown.
 Rented servers: the host must let you add files next to enshrouded_server.exe. Tested on
-a Windows server; not tested on Linux/Wine hosting.
+a Windows server. Linux/Wine hosting: see greeneye\linux\LINUX.txt (not tested by us).
 
-Install it by hand: Vortex does not know the Greeneye Loader yet.
+Vortex: "Mod Manager Download" works with Vortex's Enshrouded extension 0.4.1 or newer, which
+puts the Greeneye Loader in place for you (game only; a dedicated server is installed by hand).
+
+Linux (Steam Deck, Proton, Wine): after copying the files,
+1. rename dbgcore.dll to dinput8.dll (Wine never loads the name dbgcore.dll), and
+2. in Steam, right-click Enshrouded > Properties > Launch Options and enter
+       WINEDLLOVERRIDES="dinput8=n,b" %command%
+greeneye\linux\LINUX.txt has the full guide: Lutris, plain Wine, dedicated servers, and what
+to do when another mod already uses dinput8.dll.
 
 
 USE
@@ -65,7 +72,7 @@ USE
 
 SETTINGS
 --------
-greeneye\map-teleport\map-teleport.ini. Every setting is explained in the file itself.
+greeneye\map-teleport\map-teleport.ini, made on the first start. Every setting is explained in the file itself.
 Restart the game (or the server) after changing it. For example:
     [Teleport] DeluxeTeleports = false   true: arrive high above the spot and glide down
     [Messages] ShowBanners = True        False: hide the mod's notices
@@ -101,6 +108,30 @@ GOOD TO KNOW
 
 CHANGES
 -------
+1.1.14
+- Works with the Enshrouded update of December 1, 2026.
+- On The Worst Map Mod's dungeon maps (vaults, spires, caves, Hollow Halls), a hold lands you
+  on the floor the map shows under that spot, not on the ground above the dungeon. When the
+  map shows every floor at once and there is no floor under the spot, no teleport starts.
+  Needs The Worst Map Mod 1.3.59 or newer; on a dedicated server the server needs Embervale
+  Teleport 1.1.14 too (an older server shows a notice instead of teleporting).
+- A hold on a teleport pad or a Return Beacon on a dungeon map lands you beside it, not on it.
+- The notices name the pin you hold on, and the dungeon when you aim into one from outside
+  ("Wooden Chest in Hydrodame").
+- Your grave counts as a pin on the dungeon maps too.
+- In The Worst Map Mod's 3D dungeon view, a hold that points at nothing starts no teleport.
+- map-teleport.ini is no longer in the zip: the mod writes it with the defaults on its first
+  start, so an update keeps your settings.
+- Canceling a Shift-hold (Esc, the right button, or the pointer leaving the window) no longer
+  lets the left click through to the map while you still hold it.
+- A Travel or Cancel key set to modifiers alone (like Shift) never worked; it is now refused
+  with a line in loader.log, and the default keys are used.
+- An old [Controller] Button= line with one button now moves to LT+RT, with a line in
+  loader.log (one button is also a game control). Button=Off still turns the controller off.
+- Comes with Greeneye Loader 1.2.5: installs with Vortex (Enshrouded extension 0.4.1 or newer)
+  and runs on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing
+  changes on Windows.
+
 1.1.13
 - Hold on a map pin (a vault, a cave, a chest, a collectible) and you land at the pin itself,
   on the floor at its height, instead of on the ground above it. A pin inside rock, like a

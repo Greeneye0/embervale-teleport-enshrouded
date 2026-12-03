@@ -3,7 +3,7 @@
 
 [size=3]Point at the map. Hold. You're there.[/size][/center]
 
-[center][b]More mods by GreeneyeDS:[/b] [url=https://www.nexusmods.com/enshrouded/mods/220]The Worst Map Mod[/url] · [url=https://www.nexusmods.com/enshrouded/mods/255]Town Portals[/url] · [url=https://www.nexusmods.com/enshrouded/mods/195]Quick Deposit[/url] · [url=https://www.nexusmods.com/enshrouded/mods/200]Find[/url] · [url=https://www.nexusmods.com/enshrouded/mods/272]Hollow Halls Progression[/url] · [url=https://www.nexusmods.com/enshrouded/mods/197]Continue[/url][/center]
+[center][b]More mods by GreeneyeDS:[/b] [url=https://www.nexusmods.com/enshrouded/mods/220]The Worst Map Mod[/url] · [url=https://www.nexusmods.com/enshrouded/mods/255]Town Portals[/url] · [url=https://www.nexusmods.com/enshrouded/mods/195]Quick Deposit[/url] · [url=https://www.nexusmods.com/enshrouded/mods/200]Find[/url] · [url=https://www.nexusmods.com/enshrouded/mods/272]Hollow Halls Progression[/url] · [url=https://www.nexusmods.com/enshrouded/mods/197]Continue[/url] · [url=https://www.nexusmods.com/enshrouded/mods/384]Radiance[/url][/center]
 
 [center][img]https://staticdelivery.nexusmods.com/mods/5811/images/219/219-1792774481-2009229754.jpg[/img][/center]
 
@@ -40,7 +40,9 @@ Open the world map, hold [b]Shift[/b] and hold the [b]left mouse button[/b] on a
 
 [b]Single player and hosting your own game:[/b] that's all. Your game is the host.
 
-[b]Install by hand:[/b] Vortex does not know the Greeneye Loader yet.
+[b]Vortex:[/b] Mod Manager Download works with Vortex's Enshrouded extension 0.4.1 or newer, which puts the Greeneye Loader in place for you.
+
+[b]Linux (Steam Deck, Proton, Wine):[/b] after copying the files, rename [b]dbgcore.dll[/b] to [b]dinput8.dll[/b] (Wine never loads the name dbgcore.dll), then in Steam right-click Enshrouded > Properties > Launch Options and enter [b]WINEDLLOVERRIDES="dinput8=n,b" %command%[/b]. The full guide is [i]greeneye\linux\LINUX.txt[/i] in the download: Lutris, plain Wine, dedicated servers, and what to do when another mod already uses dinput8.dll.
 
 [b]Uninstall:[/b] delete [i]greeneye\map-teleport[/i]; if no other Greeneye mod is left, also [i]dbgcore.dll[/i] and the [i]greeneye[/i] folder.
 
@@ -54,14 +56,14 @@ On a dedicated server the mod has to be on the server [b]and[/b] on the game of 
 [*]Open the server folder, the one with [i]enshrouded_server.exe[/i]. In Steam: Library > Tools > Enshrouded Dedicated Server > right-click > Manage > Browse local files. With SteamCMD it's the folder you installed to; with a rented server, use the host's file manager or FTP.
 [*]Copy everything from the zip into that folder, the same way as for the game: [b]dbgcore.dll[/b] next to [i]enshrouded_server.exe[/i], and the [b]greeneye\map-teleport[/b] folder.
 [*]Start the server.
-[*]Check it loaded: [i]greeneye\loader.log[/i] in the server folder should contain [i]Embervale Teleport 1.1.13: server companion loaded[/i].
+[*]Check it loaded: [i]greeneye\loader.log[/i] in the server folder should contain [i]Embervale Teleport 1.1.14: server companion loaded[/i].
 [/list]
 
 [b]Players:[/b] each player installs the mod on their own game as described above. Players without the mod can still join and play; they just can't teleport, and they won't see anything from the mod.
 
 [b]Settings:[/b] the server's own [i]map-teleport.ini[/i] decides how teleports behave for everyone on that server. Each player's own ini only decides whether, and in which language, their notices are shown.
 
-[b]Rented servers:[/b] the host must let you add files next to [i]enshrouded_server.exe[/i]. Tested on a Windows server; not tested on Linux/Wine hosting.
+[b]Rented servers:[/b] the host must let you add files next to [i]enshrouded_server.exe[/i]. Tested on a Windows server. Linux/Wine hosting: see [i]greeneye\linux\LINUX.txt[/i] (not tested by us).
 
 [line]
 
@@ -103,6 +105,21 @@ If something doesn't work, please post this file with your report:
 [line]
 
 [size=4][b]Changelog[/b][/size]
+
+[b]1.1.14[/b]
+[list]
+[*]Works with the Enshrouded update of December 1, 2026.
+[*]On The Worst Map Mod's dungeon maps (vaults, spires, caves, Hollow Halls), a hold lands you on the floor the map shows under that spot, not on the ground above the dungeon. When the map shows every floor at once and there is no floor under the spot, no teleport starts. Needs The Worst Map Mod 1.3.59 or newer; on a dedicated server the server needs Embervale Teleport 1.1.14 too (an older server shows a notice instead of teleporting).
+[*]A hold on a teleport pad or a Return Beacon on a dungeon map lands you beside it, not on it.
+[*]The notices name the pin you hold on, and the dungeon when you aim into one from outside ("Wooden Chest in Hydrodame").
+[*]Your grave counts as a pin on the dungeon maps too.
+[*]In The Worst Map Mod's 3D dungeon view, a hold that points at nothing starts no teleport.
+[*]map-teleport.ini is no longer in the zip: the mod writes it with the defaults on its first start, so an update keeps your settings.
+[*]Canceling a Shift-hold (Esc, the right button, or the pointer leaving the window) no longer lets the left click through to the map while you still hold it.
+[*]A Travel or Cancel key set to modifiers alone (like Shift) never worked; it is now refused with a line in loader.log, and the default keys are used.
+[*]An old [Controller] Button= line with one button now moves to LT+RT, with a line in loader.log (one button is also a game control). Button=Off still turns the controller off.
+[*]Comes with Greeneye Loader 1.2.5: installs with Vortex (Enshrouded extension 0.4.1 or newer) and runs on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing changes on Windows.
+[/list]
 
 [b]1.1.13[/b]
 [list]
@@ -151,11 +168,6 @@ If something doesn't work, please post this file with your report:
 [b]1.1.5[/b]
 [list]
 [*]Fixed: on a dedicated server with text chat turned off, map teleport didn't work ("host did not answer" in the log). The mod's hidden messages now get through either way; player chat stays off. Thanks to Slayheim for the logs.
-[/list]
-
-[b]1.1.4[/b]
-[list]
-[*]Fixed: a teleport onto a narrow, deep pit (such as a shaft in a ruin) landed you at its bottom. It now lands you on the ground around the pit, where the map shows it.
 [/list]
 
 [line]
