@@ -21,22 +21,12 @@
 #include "identity.h"
 #include "journey.h"
 #include "protection.h"
+#include "layout_table.h"
 
-// The game client's world and local player handle: 0x47d4e0 / 0x466b44 up to 11-04, +0x3610 since the 2026-12-01 patch.
-constexpr size_t kClientWorld=0x480af0, kClientHandle=0x46a154;
-// The start of the function holding code, from the exe's function table (survives prologue changes).
-static uint8_t* FunctionOf(uint8_t* code) {
-    if(!code) return nullptr;
-    DWORD64 image=0;
-    const RUNTIME_FUNCTION* fn=RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(code),&image,nullptr);
-    for(int guard=0;fn&&guard<16;++guard) {
-        auto* unwind=reinterpret_cast<const uint8_t*>(image+fn->UnwindInfoAddress);
-        if(!(unwind[0]>>3&0x4)) return reinterpret_cast<uint8_t*>(image+fn->BeginAddress);
-        fn=reinterpret_cast<const RUNTIME_FUNCTION*>(unwind+4+((unwind[2]+1)&~1u)*2);
-    }
-    return nullptr;
-}
-
+using emb_layout::E; // every game value (layout_table.cpp; the patch simulator replays it against each game build)
+// The game client's world and local player handle (0x47d4e0 / 0x466b44 up to 11-04, 0x480af0 / 0x46a154 since 12-01).
+#define kClientWorld size_t(E.clientWorld)
+#define kClientHandle size_t(E.clientHandle)
 namespace {
 template<class T> T& at(void* p,size_t n) {return *reinterpret_cast<T*>(static_cast<uint8_t*>(p)+n);}
 using MapFn=void(*)(void*,uint8_t*);
@@ -54,8 +44,8 @@ void* currentApp=nullptr;
 // UI snapshots and the live game client are distinct objects. Use the command
 // loop's live client for world identity, player state, and command dispatch.
 void* GameClient(void* app) {
-    auto ui=app?at<void*>(app,0x358e0/*0x352a0 before 2026-12-01*/):nullptr;
-    return ui?at<void*>(ui,0x1b8):nullptr;
+    auto ui=app?at<void*>(app,E.appUi):nullptr;
+    return ui?at<void*>(ui,E.uiGameClient):nullptr;
 }
 teleport::Countdown countdown;
 uint64_t frame=0,seen=0;
@@ -77,11 +67,11 @@ bool Cursor(float& x,float& y) {
     if(pid!=GetCurrentProcessId()||!GetCursorPos(&p)||!ScreenToClient(w,&p)||!GetClientRect(w,&r)||r.right<=0||r.bottom<=0||p.x<0||p.y<0||p.x>=r.right||p.y>=r.bottom) return false;
     x=p.x*(1080.f/r.bottom); y=p.y*(1080.f/r.bottom); return true;
 }
-// The game numbers its UI commands per build: the chat command only with the table it is numbered for.
+// The game numbers its UI commands per build: the chat command's number is read from the game's own chat push.
 static bool commandsOk=false;
 void SendLine(void* client,std::string_view text) {
     if(!commandsOk) return;
-    alignas(8) uint8_t command[0x410]{};command[0]=greeneye::uicmd::kSendChat/*0x74 before 2026-12-01*/;command[1]=teleport::kChatType;
+    alignas(8) uint8_t command[0x410]{};command[0]=E.cmdSendChat/*0x74 up to 11-04, 0x78 since*/;command[1]=teleport::kChatType;
     memcpy(command+2,text.data(),text.size());at<uint16_t>(command,0x402)=uint16_t(text.size());
     // The game sends chat only while the server allows text chat, or system lines (type 4).
     // Hidden protocol lines must also reach servers with text chat off, so allow this one send.
@@ -262,8 +252,8 @@ std::string PinInDungeon(const std::string& pin,const std::string& dungeon) {
 // at +0x3e6a78: slots of 0xA0, position at +0x10), tested here because the map mod's dungeon maps don't give the grave
 // its hover. sx, sy: the cursor (or the controller's map centre) in the map widget's pixels.
 bool GraveTarget(void* client,float sx,float sy,float ox,float oy,float zoom,float height,teleport::Destination& out) {
-    if(!client||!(zoom>0))return false;
-    auto* list=static_cast<uint8_t*>(client)+0x1f0+0x3ea048/*0x3e6a78 before 2026-12-01*/;
+    if(!E.grave||!client||!(zoom>0))return false;
+    auto* list=static_cast<uint8_t*>(client)+E.uiClient+E.graveList/*0x3e6a78 up to 11-04, 0x3ea048 since*/;
     auto* slots=at<uint8_t*>(list,0);auto count=at<uint64_t>(list,8);
     if(!slots||!count||count>64)return false;
     float best=24.f*24.f;bool found=false;
@@ -379,7 +369,7 @@ bool MapFrame(void* widget,uint8_t* state) {
     }
     bool block=countdown.active||swallow;
     if(block) {
-        at<uint8_t>(state,0xf8)=0; at<uint64_t>(state,0x542e8)=0;at<uint64_t>(state,0x28)=0;
+        at<uint8_t>(state,0xf8)=0; at<uint64_t>(state,E.mapState)=0;at<uint64_t>(state,0x28)=0;
         alignas(16) uint8_t action[64]{}; updateView(view,action,1);
     }
     if(!down) swallow=false; // swallow the release frame too
@@ -590,32 +580,22 @@ void Resume(){paused=false;lastDown=true;lastPad=true;teleport::travel::Resume()
 GREENEYE_MOD_START {
     if(!greeneye::HostHasHooks(host)||!host->find||!host->read) return false;
     greeneye::UseHost(host);
-    auto* exe=reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* nt=reinterpret_cast<IMAGE_NT_HEADERS64*>(exe+reinterpret_cast<IMAGE_DOS_HEADER*>(exe)->e_lfanew);
     bool serverSide=host->side==kGreeneyeServer;
-    // Every hook and call is found by signature, and bindings that do not match turn the mod off.
-    // Other builds (patches, repacks with a changed header) run when the signatures match.
-    if(nt->FileHeader.TimeDateStamp!=(serverSide?0x6aeb143eu:0x6aeb144cu) || nt->OptionalHeader.SizeOfImage!=(serverSide?0x1dde000u:0x2a3f000u)) {
-        char line[160];sprintf_s(line,"Map Teleport: untested game build (stamp %08lx, size %lx); running if its signatures match",
-            nt->FileHeader.TimeDateStamp,nt->OptionalHeader.SizeOfImage);Log(line);
+    // Every game value is found in this build by the layout table; a feature whose values are missing is off.
+    {
+        layout::Table table(layout::GameSource(host,[](const char* line){Log(line);}),"Embervale Teleport");
+        if(serverSide)emb_layout::ResolveServer(table);else emb_layout::ResolveClient(table);
+        table.Report();
     }
+    if(!E.travel||!E.protection){Log("Map Teleport: teleport is off in this game version (see the layout lines above)");return false;}
     if(!greeneye::ClaimProcess(L"MapTeleport",host)) return false;
     if(host->modDir&&default_ini::WriteIfMissing(std::wstring(host->modDir)+L"\\map-teleport.ini"))Log("Map Teleport: map-teleport.ini was missing; wrote the defaults");
     if(!teleport::protection::Init(host)){Log("Map Teleport: protection bindings unavailable; disabled");return false;}
     if(!teleport::travel::Init(host)) {Log("Map Teleport: host bindings unavailable; disabled");return false;}
     if(serverSide) {Log("Embervale Teleport 1.1.14: server companion loaded");return true;}
-    // The world map's input function (frame and registers changed in the 2026-12-01 patch); its start is mapTail - 16.
-    auto mapTail=host->find("48 8D AC 24 ?? F8 FF FF 48 81 EC ?? ?? 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B ?? 4C 8B ?? 08 33 C9",nullptr);
-    // UiCommandLoop by the code after its prologue, its start from the exe's function table (its 13-byte hook is 8 pushes).
-    auto loop=FunctionOf(host->find("48 81 EC ?? ?? 00 00 48 8D 81 ?? ?? 03 00 48 8B F9 48 8B C8",nullptr));
-    auto send=host->find("4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF",nullptr);
-    auto image=host->find("4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC",nullptr);
-    auto view=host->find("48 8B C4 48 89 58 20 55 56 57 41 56 41 57 48 8D 68 98 48 81 EC 40 01 00 00",nullptr);
-    auto play=host->find("4C 8B DC 55 49 8D AB E8 FD FF FF 48 81 EC 10 03 00 00",nullptr);
-    if(!mapTail||!loop||!send||!image||!view||!play) {Log("Map Teleport: unsupported game signatures; no UI hooks installed");return false;}
-    int32_t displacement=0;host->read(mapTail+0x12,&displacement,4);
-    root=reinterpret_cast<void**>(mapTail+0x16+displacement);
-    if(!teleport::popup::Init(host,root)){Log("Map Teleport: native notice bindings unavailable");return false;}
+    if(!E.map_){Log("Map Teleport: the map hold is off in this game version; no UI hooks installed");return false;}
+    root=E.root;
+    if(!E.notice||!teleport::popup::Init(host,root))Log("Map Teleport: notices are off in this game version");
     if(host->modDir) {
         iniWide=std::wstring(host->modDir)+L"\\map-teleport.ini";
         char narrow[MAX_PATH*3]{};
@@ -623,14 +603,15 @@ GREENEYE_MOD_START {
         iniNarrow=narrow;
         ReadBindings();
     }
-    // cmp byte [rdi+allowed],0 / jne / cmp byte [rdx+1],4 in the chat command (0x74).
-    if(auto check=host->find("80 BF ?? ?? ?? ?? 00 75 ?? 80 7A 01 04",nullptr))host->read(check+2,&textChatAllowed,4);
-    if(textChatAllowed<=0||textChatAllowed>0x800000){textChatAllowed=0;Log("Map Teleport: chat permission check not found; remote teleport needs text chat on the server");}
-    dispatch=reinterpret_cast<DispatchFn>(send);
-    commandsOk=greeneye::uicmd::TableMatches(send,[host](const void* p,void* out,size_t n){host->read(p,out,n);});
-    if(!commandsOk)Log("Map Teleport: requests to the host off: the game's UI commands are numbered differently in this game version");
-    draw=reinterpret_cast<DrawFn>(image);updateView=reinterpret_cast<ViewFn>(view);
-    nextMap=reinterpret_cast<MapFn>(host->hook(mapTail-16,reinterpret_cast<void*>(MapHook),16,nullptr,0));
+    // cmp byte [rdi+allowed],0 / jne / cmp byte [rdx+1],4 in the chat command.
+    textChatAllowed=int32_t(E.chatAllowed);
+    if(!textChatAllowed)Log("Map Teleport: chat permission check not found; remote teleport needs text chat on the server");
+    dispatch=reinterpret_cast<DispatchFn>(E.send);
+    commandsOk=E.remote;
+    if(!commandsOk)Log("Map Teleport: requests to the host are off in this game version");
+    draw=reinterpret_cast<DrawFn>(E.image);updateView=reinterpret_cast<ViewFn>(E.view);
+    auto mapTail=E.map,loop=E.loop,play=E.play;
+    nextMap=reinterpret_cast<MapFn>(host->hook(mapTail,reinterpret_cast<void*>(MapHook),16,nullptr,0));
     nextLoop=reinterpret_cast<LoopFn>(host->hook(loop,reinterpret_cast<void*>(LoopHook),13,nullptr,0));
     nextPlay=reinterpret_cast<LoopFn>(host->hook(play,reinterpret_cast<void*>(PlayHook),18,nullptr,0));
     if(!nextMap||!nextLoop||!nextPlay) {paused=true;Log("Map Teleport: hook installation failed");return false;}

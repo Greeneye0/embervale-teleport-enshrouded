@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include "popup.h"
 #include "settings.h"
+#include "layout_table.h"
 #include <mutex>
 #include <atomic>
 #include <cstdio>
@@ -26,7 +27,7 @@ using Label=void(*)(uint8_t*,const Text*,const uint8_t*,uint8_t);
 using DrawImage=void(*)(void*,const float*,const uint32_t*,const uint64_t*);
 using LocaText=Text*(*)(Text*,uint32_t);LocaText loca{};
 // FbUiLocaLinks (assets + 0x10) -> rpgTerms (+0x40) -> rarityLegendary (+0x1dd0): a 16-byte key.
-constexpr size_t kLocaLegendary=0x10+0x40+0x1dd0;
+#define kLocaLegendary size_t(emb_layout::E.locaLegendary) // keen::FbUiLocaRpgTerms.rarityLegendary, by name
 std::atomic<int> forced{-1},detected{-1}; // -1: not known yet (English)
 uint64_t nextDetect=0;
 Begin begin{};End end{},endLayer{},endLabel{};Size size{};Layer layer{};Named named{};Opaque opaque{};Label label{};DrawImage draw{};
@@ -45,7 +46,7 @@ void Fill(Box& box,uint32_t color) {
 }
 void Line(const std::string& value,void* assets,uint32_t color,uint64_t visible=~uint64_t(0)) {
     auto text=MakeText(value.c_str());alignas(16) uint8_t buffer[0x400]{};
-    label(buffer,&text,static_cast<uint8_t*>(assets)+0x111e4/*small text style; 0x10bbc before 2026-12-01*/,0);
+    label(buffer,&text,static_cast<uint8_t*>(assets)+emb_layout::E.smallText/*0x10bbc up to 11-04, 0x111e4 since*/,0);
     buffer[0x3d]=1;at<uint32_t>(buffer,0xb0)=color;at<float>(buffer,0xb4)=1;
     // Native EndLabel uses +0xa0 as its visible-glyph limit (normally -1).
     // Shape and measure the complete line once, then reveal glyphs without
@@ -67,7 +68,8 @@ void DetectLanguage(void* assets) {
     detected=int(lang);
     char line[160];sprintf_s(line,"Map Teleport: notices in %s (the game's \"Legendary\": %s)",text::kCodes[size_t(lang)],word.c_str());Log(line);
 }
-template<class T>bool Bind(const GreeneyeHost* host,T& out,const char* pattern){out=reinterpret_cast<T>(host->find(pattern,nullptr));return out!=nullptr;}
+// From the layout table (layout_table.cpp).
+template<class T>bool Bind(T& out,uint8_t* found){out=reinterpret_cast<T>(found);return out!=nullptr;}
 
 // --- The host's portrait (as Hollow Halls Progression's loading pictures) ---
 // The game's dynamic RGBA8 UI texture uploader: asked every frame with a stable key, it only
@@ -143,20 +145,12 @@ bool Init(const GreeneyeHost* host,void** uiRoot) {
         showBanners=ReadShowBanners(ini.c_str());forced=ReadLanguage(ini.c_str());
     }
     root=uiRoot;bool ok=true;
-    ok&=Bind(host,begin,"40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 45 33 C0");
-    ok&=Bind(host,end,"48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 60 80 79 20 00");
-    ok&=Bind(host,size,"48 89 54 24 08 0F 57 C0 F3 0F 10 54 24 08");
-    ok&=Bind(host,layer,"48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 45 8B D9 44 8B 8C 24 80 00 00 00 41 0F B6 D8");
-    ok&=Bind(host,endLayer,"40 53 48 83 EC 20 48 89 74 24 38 48 8B D9 48 8B 35 ?? ?? ?? ?? 48 89 7C 24 40 48 8B 79 10 48 8B 09 E8");
-    ok&=Bind(host,named,"48 89 5C 24 08 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 8B DA 45 33 C0 48 8B 52 10 48 8B 48 18 48 89 0F 48 C7 47");
-    ok&=Bind(host,opaque,"40 53 48 83 EC 20 F3 0F 10 0D ?? ?? ?? ?? 48 8B D9 48 8B 49 08 0F 28 C1 0F 14 C1 66 48 0F 7E C2 E8");
-    ok&=Bind(host,label,"48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 50 48 8B DA 41 0F B6 F9");
-    ok&=Bind(host,endLabel,"40 55 56 57 48 8D 6C 24 B9 48 81 EC F0 00 00 00 0F 29 BC 24 B0 00 00 00");
-    ok&=Bind(host,draw,"4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC");
+    using emb_layout::E;
+    ok&=E.notice;
+    ok&=Bind(begin,E.uiBegin);ok&=Bind(end,E.uiEnd);ok&=Bind(size,E.uiSize);ok&=Bind(layer,E.uiLayer);ok&=Bind(endLayer,E.uiEndLayer);
+    ok&=Bind(named,E.uiNamed);ok&=Bind(opaque,E.uiOpaque);ok&=Bind(label,E.uiLabel);ok&=Bind(endLabel,E.uiEndLabel);ok&=Bind(draw,E.image);
     // Optional: without them the prank's notices show without the host's portrait.
-    bool pictures=Bind(host,uiCtx,"48 8B 05 ?? ?? ?? ?? C3 CC CC CC CC CC CC CC CC 4C 8B 41 28");
-    pictures&=Bind(host,upload,"40 53 56 57 41 56 41 57 48 81 EC F0 00 00 00 48 83 7A 18 00 48 8B F2 48 8B F9");
-    pictures&=Bind(host,drawSub,"48 83 EC 48 48 8B 41 08 48 8B 48 50 48 8B 49 18 48 85 C9 74 36 83 79 08 04");
+    bool pictures=E.portrait&&Bind(uiCtx,E.uiCtx)&&Bind(upload,E.upload)&&Bind(drawSub,E.drawSub);
     if(!pictures)upload=nullptr;
     if(pictures&&host->modDir)std::thread([dir=std::wstring(host->modDir)]{
         for(size_t i=0;i<std::size(kPortraits);++i) {
@@ -170,7 +164,7 @@ bool Init(const GreeneyeHost* host,void** uiRoot) {
         }
     }).detach();
     // Optional: without it the notices stay in English (or the ini's language).
-    if(!Bind(host,loca,"48 89 5C 24 10 48 89 74 24 18 55 57 41 55 41 56 41 57 48 8D AC 24 F0 F8 FF FF"))
+    if(!E.words||!Bind(loca,E.loca))
         Log("Map Teleport: game text lookup not found; notices use English or [Messages] Language");
     ready=ok;return ok;
 }
@@ -185,7 +179,7 @@ void Clear(){std::lock_guard guard(mutex);until=0;heading.clear();body.clear();}
 bool Visible(){std::lock_guard guard(mutex);return ready&&GetTickCount64()<until;}
 void DrawRing(float x,float y,float progress) {
     if(!ready)return;
-    if(root&&*root)DetectLanguage(at<void*>(*root,200));
+    if(root&&*root)DetectLanguage(at<void*>(*root,emb_layout::E.bundle));
     auto name=MakeText("embervaleTeleportCursor");alignas(16) uint8_t frame[0x400]{};
     // Order 0x19: over The Worst Map Mod's overlay (0x16, drawn after this, whose dungeon maps are
     // opaque and covered the ring) and its cards (0x18).
@@ -200,12 +194,12 @@ void DrawRing(float x,float y,float progress) {
 }
 void Draw() {
     if(!ready||!root||!*root)return;
-    DetectLanguage(at<void*>(*root,200));
+    DetectLanguage(at<void*>(*root,emb_layout::E.bundle));
     if(!showBanners)return;
     std::string title,message;size_t revealed=0;Mood mood=Mood::none; // revealed: in code points
     {std::lock_guard guard(mutex);auto now=GetTickCount64();if(now>=until)return;title=heading;message=body;mood=hostMood;
         auto total=Codepoints(message);revealed=revealMs?(std::min)(total,size_t((now-started)*total/revealMs)):total;}
-    auto assets=at<void*>(*root,200);if(!assets)return;
+    auto assets=at<void*>(*root,emb_layout::E.bundle);if(!assets)return;
     auto name=MakeText("embervaleTeleportNotice");alignas(16) uint8_t frame[0x400]{};
     layer(frame,&name,1,0x16,-1,0);
     Widget parent;named(parent.raw,&name);opaque(parent.raw);

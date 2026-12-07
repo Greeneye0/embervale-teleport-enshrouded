@@ -14,6 +14,7 @@
 #include "identity.h"
 #include "native_signatures.h"
 #include "direct_signatures.h"
+#include "layout_table.h"
 #include <atomic>
 #include <mutex>
 #include <string_view>
@@ -622,12 +623,12 @@ int HostChat(void* store,uint8_t type,uint64_t* text,uint32_t senderHandle,uint6
     auto cl=client.load();
     if(type!=kChatType||!text||!text[0]||text[1]>160)return 0;
     std::string_view line(reinterpret_cast<const char*>(text[0]),size_t(text[1]));
-    if(cl&&store==at<void*>(cl,0xf8)) {
+    if(cl&&store==at<void*>(cl,emb_layout::E.clientStore)) {
         if(!line.starts_with("/mts1 "))return 0;
         // The server stamps the native player handle and account ID on replies.
         // That account ID is NOT the Steam ID returned by LocalAccount(). Use
         // the full native handle (including generation), never just its slot.
-        auto ownHandle=at<uint32_t>(cl,0x46a154/*0x466b44 before 2026-12-01*/);
+        auto ownHandle=at<uint32_t>(cl,emb_layout::E.clientHandle);
         if(!ownHandle||senderHandle!=ownHandle||!account)return 2;
         if(line==kHelloReply){if(!hostAnswered.exchange(true))Log("Map Teleport: host answered; remote teleport enabled");return 2;}
         if(line==kHelloReply2){hostAnswered=true;if(!hostPins.exchange(true))Log("Map Teleport: host takes map pin targets");return 2;}
@@ -697,31 +698,22 @@ bool CallMatches(const GreeneyeHost* host,uint8_t* site,uint8_t* expected) {
 bool Init(const GreeneyeHost* host) {
     if(host->modDir)settings=ReadSettings((std::wstring(host->modDir)+L"\\map-teleport.ini").c_str());
     if(host->modDir&&!history.open(std::wstring(host->modDir)+L"\\map-teleport-history.txt"))Log("Map Teleport: history unavailable; first-use travel will fail closed");
-    auto p=host->find(native::playerPattern,nullptr),a=host->find(native::applyPattern,nullptr),n=host->find(native::nextPattern,nullptr);
-    entityOf=reinterpret_cast<Entity>(host->find(native::entityPattern,nullptr));
-    dirty=reinterpret_cast<Dirty>(host->find(native::dirtyPattern,nullptr));
-    ray=reinterpret_cast<TerrainRay>(host->find(native::rayPattern,nullptr));
-    auto r=host->find("40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 D8 F6 FF FF 48 81 EC 28 0A 00 00 4C 8B E9",nullptr);
-    if(!r)r=host->find("40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 98 F9 FF FF 48 81 EC 68 07 00 00 4C 8B F9",nullptr);
-    auto chat=host->find("40 55 56 41 54 41 55 41 57 48 83 EC 30 49 8B 41 08 33 ED",nullptr);
-    auto limits=host->find("48 8B C4 48 89 58 18 48 89 68 20 57 48 81 EC A0 00 00 00 48 8D 99 B0 00 00 00 C6 40 E8 00 48 C7 43 08 00 00 00 00 48 8B FA 0F 10 4A 08 48 8B CB C7 40 EC 00 00 00 00 0F 10 42 20 F2 0F 10 52 18",nullptr);
-    auto ground=host->find("4C 8B DC 49 89 5B 10 49 89 7B 20 41 56 48 81 EC B0 00 00 00 45 0F 29 43 C8 48 8B D9 49 8B 08 33 C0 F3 44 0F 10 05 ?? ?? ?? ?? 4D 8B F0 41 0F 29 73 E8 48 8B FA 41 0F 29 7B D8 66 41 89 43 19",nullptr);
-    queueCommand=reinterpret_cast<QueueCommand>(host->find(native::queueTeleportPattern,nullptr));
-    notifyTeleport=reinterpret_cast<NotifyTeleport>(host->find(native::notifyTeleportPattern,nullptr));
-    if(!queueCommand||!notifyTeleport||!p||!a||!n||!entityOf||!dirty||!ray||!r||!chat||!limits||!ground)return false;
-    if(!CallMatches(host,p+0x35,n)||!CallMatches(host,p+0x11c6,n)||!CallMatches(host,a+0x31,n)||!CallMatches(host,a+0x7be,n))return false;
+    // Everything from the layout table (layout_table.cpp): the hook sites are the calls to the component iterator.
+    using emb_layout::E;
+    if(!E.travel)return false;
+    entityOf=reinterpret_cast<Entity>(E.entity);dirty=reinterpret_cast<Dirty>(E.dirty);ray=reinterpret_cast<TerrainRay>(E.ray);
+    queueCommand=reinterpret_cast<QueueCommand>(E.queueTeleport);notifyTeleport=reinterpret_cast<NotifyTeleport>(E.notify);
     // Optional: without the gate the game's own travel restrictions still apply.
-    auto g=host->find("C6 01 00 49 0F BA E0 0E 72 ?? 32 C0 84 D2 74 ?? 80 FA 01 74 ?? C6 01 01 B0 01 49 0F BA E0 2C",nullptr);
-    if(g&&p&&CallMatches(host,p+0x10b8,g))gate=reinterpret_cast<Gate>(host->redirectCall(p+0x10b8,reinterpret_cast<void*>(GateHook)));
+    if(E.gate_)gate=reinterpret_cast<Gate>(host->redirectCall(E.gateCall,reinterpret_cast<void*>(GateHook)));
     if(!gate)Log("Map Teleport: travel gate not found; the game's travel restrictions apply to map teleport");
-    playerFirst=reinterpret_cast<Next>(host->redirectCall(p+0x35,reinterpret_cast<void*>(PlayerFirst)));
-    playerMore=reinterpret_cast<Next>(host->redirectCall(p+0x11c6,reinterpret_cast<void*>(PlayerMore)));
-    applyFirst=reinterpret_cast<Next>(host->redirectCall(a+0x31,reinterpret_cast<void*>(ApplyFirst)));
-    applyMore=reinterpret_cast<Next>(host->redirectCall(a+0x7be,reinterpret_cast<void*>(ApplyMore)));
-    receive=reinterpret_cast<Receive>(host->hook(r,reinterpret_cast<void*>(ReceiveHook),13,nullptr,0));
-    append=reinterpret_cast<Append>(host->hook(chat,reinterpret_cast<void*>(AppendHook),13,nullptr,0));
-    setBounds=reinterpret_cast<SetBounds>(host->hook(limits,reinterpret_cast<void*>(BoundsHook),19,nullptr,0));
-    groundQuery=reinterpret_cast<GroundQuery>(host->hook(ground,reinterpret_cast<void*>(GroundHook),13,nullptr,0));
+    playerFirst=reinterpret_cast<Next>(host->redirectCall(E.playerFirst,reinterpret_cast<void*>(PlayerFirst)));
+    playerMore=reinterpret_cast<Next>(host->redirectCall(E.playerMore,reinterpret_cast<void*>(PlayerMore)));
+    applyFirst=reinterpret_cast<Next>(host->redirectCall(E.applyFirst,reinterpret_cast<void*>(ApplyFirst)));
+    applyMore=reinterpret_cast<Next>(host->redirectCall(E.applyMore,reinterpret_cast<void*>(ApplyMore)));
+    receive=reinterpret_cast<Receive>(host->hook(E.receive,reinterpret_cast<void*>(ReceiveHook),13,nullptr,0));
+    append=reinterpret_cast<Append>(host->hook(E.chatAppend,reinterpret_cast<void*>(AppendHook),13,nullptr,0));
+    setBounds=reinterpret_cast<SetBounds>(host->hook(E.limits,reinterpret_cast<void*>(BoundsHook),19,nullptr,0));
+    groundQuery=reinterpret_cast<GroundQuery>(host->hook(E.ground,reinterpret_cast<void*>(GroundHook),13,nullptr,0));
     bool ok=playerFirst&&playerMore&&applyFirst&&applyMore&&receive&&append&&setBounds&&groundQuery;paused=!ok;return ok;
 }
 bool Local(uint32_t entity,Destination position) {
@@ -773,7 +765,7 @@ bool HostTakesClose(){return hostClose.load();}
 void SetClient(void* c){
     auto previous=client.exchange(c);
     if(previous!=c){hostAnswered=false;hostPins=false;hostLevels=false;hostBeside=false;hostClose=false;}
-    if(c){localEntity=(at<uint32_t>(c,0x46a154/*0x466b44 before 2026-12-01*/)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(at<void*>(c,0x46a7e0/*0x4671d0 before 2026-12-01*/));std::lock_guard guard(lock);remoteAccount=localAccount;}}
+    if(c){localEntity=(at<uint32_t>(c,emb_layout::E.clientHandle)&0x3f)+1;if(previous!=c){localAccount=LocalAccount();SafeBounds(emb_layout::E.clientBounds?at<void*>(c,emb_layout::E.clientBounds):nullptr);std::lock_guard guard(lock);remoteAccount=localAccount;}}
     else{localEntity=0;localAccount=0;std::lock_guard guard(lock);for(auto& source:probeTerrainSources)source={};if(predictedStorage&&protection::Disable(predictedStorage,predictedEntity)){predictedStorage=nullptr;predictionAck=0;}remoteStatus={};}
 }
 Result Latest(uint32_t entity){std::lock_guard guard(lock);for(auto result:results)if(result.entity==entity)return result;return {};}

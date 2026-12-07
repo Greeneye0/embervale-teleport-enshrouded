@@ -3,6 +3,7 @@
 #include "protection.h"
 #include "native_signatures.h"
 #include "physics_signatures.h"
+#include "layout_table.h"
 #include <mutex>
 #include <atomic>
 #include <cmath>
@@ -191,21 +192,20 @@ bool MotionFirst(void* c,void* d,size_t n){greeneye::Lease lease;bool ok=motionF
 bool MotionMore(void* c,void* d,size_t n){greeneye::Lease lease;bool ok=motionMore(c,d,n);if(lease){SafeObserveIterator(3,c,d,ok);if(ok)SafeObserveMotion(c,d);}return ok;}
 }
 bool Init(const GreeneyeHost* host) {
-    auto next=host->find(native::nextPattern,nullptr);
-    auto fall=host->find(native::fall_damagePattern,nullptr);
-    auto glider=host->find(native::gliderPattern,nullptr);
-    auto gravity=host->find(native::gravityPattern,nullptr);
-    auto motion=host->find(native::player_motionPattern,nullptr);
-    auto detection=host->find(native::fall_detectionPattern,nullptr);
-    entityOf=reinterpret_cast<Entity>(host->find(native::entityPattern,nullptr));
-    dirty=reinterpret_cast<Dirty>(host->find(native::dirtyPattern,nullptr));
-    if(!next||!fall||!glider||!gravity||!motion||!detection||!entityOf||!dirty)return false;
+    // Everything from the layout table (layout_table.cpp): the hook sites are the calls to the component iterator.
+    using emb_layout::E;
+    if(!E.protection)return false;
+    auto next=E.next;
+    entityOf=reinterpret_cast<Entity>(E.entity);
+    dirty=reinterpret_cast<Dirty>(E.dirty);
+    if(!next||!entityOf||!dirty)return false;
     struct Hook {uint8_t* site;void* detour;Next* original;};
-    Hook hooks[]={{fall+0x34,reinterpret_cast<void*>(FallFirst),&fallFirst},{fall+0x4d0,reinterpret_cast<void*>(FallMore),&fallMore},
-        {glider+0x2a,reinterpret_cast<void*>(GliderFirst),&gliderFirst},{glider+0x160,reinterpret_cast<void*>(GliderMore),&gliderMore},
-        {gravity+0x31,reinterpret_cast<void*>(GravityFirst),&gravityFirst},{gravity+0x25e,reinterpret_cast<void*>(GravityMore),&gravityMore},
-        {motion+0x4c,reinterpret_cast<void*>(MotionFirst),&motionFirst},{motion+0x955,reinterpret_cast<void*>(MotionMore),&motionMore},
-        {detection+0x34,reinterpret_cast<void*>(DetectionFirst),&detectionFirst},{detection+0x50d,reinterpret_cast<void*>(DetectionMore),&detectionMore}};
+    auto* c=E.protectionCalls; // fall, glider, gravity, motion, detection: first and more each
+    Hook hooks[]={{c[0],reinterpret_cast<void*>(FallFirst),&fallFirst},{c[1],reinterpret_cast<void*>(FallMore),&fallMore},
+        {c[2],reinterpret_cast<void*>(GliderFirst),&gliderFirst},{c[3],reinterpret_cast<void*>(GliderMore),&gliderMore},
+        {c[4],reinterpret_cast<void*>(GravityFirst),&gravityFirst},{c[5],reinterpret_cast<void*>(GravityMore),&gravityMore},
+        {c[6],reinterpret_cast<void*>(MotionFirst),&motionFirst},{c[7],reinterpret_cast<void*>(MotionMore),&motionMore},
+        {c[8],reinterpret_cast<void*>(DetectionFirst),&detectionFirst},{c[9],reinterpret_cast<void*>(DetectionMore),&detectionMore}};
     for(auto hook:hooks){uint8_t bytes[5];host->read(hook.site,bytes,5);int32_t relative;memcpy(&relative,bytes+1,4);if(bytes[0]!=0xe8||hook.site+5+relative!=next)return false;}
     for(auto hook:hooks){*hook.original=reinterpret_cast<Next>(host->redirectCall(hook.site,hook.detour));if(!*hook.original)return false;}
     installed=true;return true;
