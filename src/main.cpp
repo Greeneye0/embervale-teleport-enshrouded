@@ -592,7 +592,7 @@ GREENEYE_MOD_START {
     if(host->modDir&&default_ini::WriteIfMissing(std::wstring(host->modDir)+L"\\map-teleport.ini"))Log("Map Teleport: map-teleport.ini was missing; wrote the defaults");
     if(!teleport::protection::Init(host)){Log("Map Teleport: protection bindings unavailable; disabled");return false;}
     if(!teleport::travel::Init(host)) {Log("Map Teleport: host bindings unavailable; disabled");return false;}
-    if(serverSide) {Log("Embervale Teleport 1.1.14: server companion loaded");return true;}
+    if(serverSide) {Log("Embervale Teleport 1.1.15: server companion loaded");return true;}
     if(!E.map_){Log("Map Teleport: the map hold is off in this game version; no UI hooks installed");return false;}
     root=E.root;
     if(!E.notice||!teleport::popup::Init(host,root))Log("Map Teleport: notices are off in this game version");
@@ -615,7 +615,7 @@ GREENEYE_MOD_START {
     nextLoop=reinterpret_cast<LoopFn>(host->hook(loop,reinterpret_cast<void*>(LoopHook),13,nullptr,0));
     nextPlay=reinterpret_cast<LoopFn>(host->hook(play,reinterpret_cast<void*>(PlayHook),18,nullptr,0));
     if(!nextMap||!nextLoop||!nextPlay) {paused=true;Log("Map Teleport: hook installation failed");return false;}
-    Log("Embervale Teleport 1.1.14: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
+    Log("Embervale Teleport 1.1.15: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
 }
 // Dev tools: teleport the local player to world x / z (metres), landing like a map hold. 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequest(double x,double z) {
