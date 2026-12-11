@@ -8,7 +8,7 @@
 [center][img]https://staticdelivery.nexusmods.com/mods/5811/images/219/219-1792774481-2009229754.jpg[/img][/center]
 
 [center][size=3][b]Contents[/b][/size]
-[b][url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Installation,-With%20Vortex]Installation[/url][/b] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=What%20it%20does,-Open%20the]What it does[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Dedicated%20server,-On%20a]Dedicated server[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Settings,-More%20settings]Settings[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Languages,-The%20notices]Languages[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Compatibility,-Single%20player]Compatibility[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Troubleshooting,-If%20something]Troubleshooting[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=More%20mods%20by%20GreeneyeDS,-They%20all]More mods[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Changelog,-The%20last]Changelog[/url][/center]
+[b][url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Installation,-Pick%20one]Installation[/url][/b] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=What%20it%20does,-Open%20the]What it does[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Dedicated%20server,-On%20a]Dedicated server[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Settings,-More%20settings]Settings[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Languages,-The%20notices]Languages[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Compatibility,-Single%20player]Compatibility[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Troubleshooting,-If%20something]Troubleshooting[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=More%20mods%20by%20GreeneyeDS,-They%20all]More mods[/url] | [url=https://www.nexusmods.com/enshrouded/mods/219#:~:text=Changelog,-The%20last]Changelog[/url][/center]
 
 [line]
 
@@ -33,20 +33,29 @@ Open the world map, hold [b]Shift[/b] and hold the [b]left mouse button[/b] on a
 
 [size=4][b]Installation[/b][/size]
 
-[b]With Vortex[/b]
-Mod Manager Download works with Vortex's Enshrouded extension 0.4.1 or newer, which puts the Greeneye Loader in place for you.
+Pick [b]one[/b] of these three ways to install.
 
-[b]By hand (Windows)[/b]
+[size=3][b]Option 1: Vortex (easiest)[/b][/size]
+Click [b]Mod Manager Download[/b] on this page. It works with Vortex's Enshrouded extension 0.4.1 or newer, which puts the Greeneye Loader in place for you.
+
+[size=3][b]Option 2: By hand (Windows)[/b][/size]
 [list=1]
 [*]Close Enshrouded.[/*]
 [*]Open the game folder (Steam: right-click Enshrouded > Manage > Browse local files).[/*]
 [*]Copy everything from the zip into it, keeping the folders: [b]dbgcore.dll[/b] next to [i]enshrouded.exe[/i], and the [b]greeneye\map-teleport[/b] folder.[/*]
 [*]Start the game, open the map, hold [b]Shift[/b] and hold the left mouse button on a spot.[/*]
 [/list]
-[b]Single player and hosting your own game:[/b] that's all. Your game is the host.
 
-[b]Linux (Steam Deck, Proton, Wine)[/b]
-After copying the files, rename [b]dbgcore.dll[/b] to [b]dinput8.dll[/b] (Wine never loads the name dbgcore.dll), then in Steam right-click Enshrouded > Properties > Launch Options and enter [b]WINEDLLOVERRIDES="dinput8=n,b" %command%[/b]. The full guide is [i]greeneye\linux\LINUX.txt[/i] in the download: Lutris, plain Wine, dedicated servers, and what to do when another mod already uses dinput8.dll.
+[size=3][b]Option 3: Linux (Steam Deck, Proton, Wine)[/b][/size]
+[list=1]
+[*]Copy the files into the game folder as in Option 2.[/*]
+[*]Rename [b]dbgcore.dll[/b] to [b]dinput8.dll[/b] (Wine never loads the name dbgcore.dll).[/*]
+[*]In Steam, right-click Enshrouded > Properties > Launch Options and enter [b]WINEDLLOVERRIDES="dinput8=n,b" %command%[/b][/*]
+[/list]
+The full guide is [i]greeneye\linux\LINUX.txt[/i] in the download: Lutris, plain Wine, dedicated servers, and what to do when another mod already uses dinput8.dll.
+
+[size=3][b]Good to know[/b][/size]
+[b]Single player and hosting your own game:[/b] that's all. Your game is the host.
 
 [b]Uninstall:[/b] delete [i]greeneye\map-teleport[/i]; if no other Greeneye mod is left, also [i]dbgcore.dll[/i] and the [i]greeneye[/i] folder.
 
