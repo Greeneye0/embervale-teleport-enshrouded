@@ -48,6 +48,15 @@ int main() {
  assert(c.progress(1000)==0.5f&&c.progress(1800)==1);
  assert(c.target.x==p.x);c.cancel();assert(!c.due(2000));
  c.start(3000,q);assert(!c.due(3999)&&c.due(4000));
+ // The live map owns the initial click. Even a stale flat countdown
+ // reaching one second in the same frame must yield to the explicit pick.
+ assert(YieldFlatHold(1,false));
+ for(int owner:{-1,0,2}) {
+     assert(!YieldFlatHold(owner,false));
+     assert(YieldFlatHold(owner,true));
+ }
+ if(YieldFlatHold(-1,true)) c.cancel();
+ assert(!c.due(4000));
  Request request;
  assert(ParseRequest("/mt1 123 858993459200 3865470566400",request));
  assert(request.nonce==123&&request.position.x==p.x&&request.position.z==p.z);

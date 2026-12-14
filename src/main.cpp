@@ -330,6 +330,16 @@ bool MapFrame(void* widget,uint8_t* state) {
     if(!consecutive) {Cancel("map frame gap");lastDown=down;lastPad=pad;swallow=false;}
     bool clicked=down&&!lastDown; lastDown=down;
     bool pressed=pad&&!lastPad; lastPad=pad;
+    // The live view draws inside this same widget. Returning false passes the
+    // frame through to the map renderer, including while the hold is down.
+    if((clicked&&chord&&focused)||pressed) {
+        double unused[3]{};
+        if(teleport::YieldFlatHold(AskMapMod("MapLiveTeleportOwner",unused),false)) {
+            Cancel("live map owns hold");
+            swallow=false;
+            return false;
+        }
+    }
     if(padHold) {if(!pad) Cancel("controller button released");} // early release cancels
     else if(!down) Cancel("mouse released in map");
     // A mouse hold cancelled while its button is still down (swallow) keeps the click from the map until the button
@@ -405,6 +415,9 @@ void EndFrame(void* app) {
     if(seen!=frame) {Cancel("dispatch without map frame");return;}
     if(padHold){if(!PadDown()||!Foreground()||CancelDown(true)) {Cancel("dispatch focus, controller release or cancel key");return;}}
     else if(!Cursor(x,y)||!TravelKeyDown()||CancelDown(false)) {Cancel("dispatch focus, key release or cancel key");return;}
+    // A live pick can arrive on the very frame the flat hold becomes due.
+    // Leave ApiFrame the only dispatch even with older map builds.
+    if(teleport::YieldFlatHold(-1,apiPending.load(std::memory_order_acquire))) {Cancel("explicit destination queued");swallow=false;return;}
     if(!countdown.due(GetTickCount64())) return;
     auto* client=GameClient(app);
     if(!client||at<void*>(client,kClientWorld)!=world) {Cancel("dispatch world mismatch");return;}
@@ -455,7 +468,10 @@ void Dispatch(void* client,teleport::Destination target,teleport::Level level,st
     }
     // Shift-only confirmation needs no Ctrl-release delay before returning to play.
     alignas(8) uint8_t openPlay[0x410]{};openPlay[0]=0x01;openPlay[1]=1;dispatch(client,openPlay);
-    Log("Map Teleport: travel request queued; waiting for host terrain resolution");
+    char queued[180];
+    sprintf_s(queued,"Map Teleport: travel request queued at %.2f, %.2f; waiting for host terrain resolution",
+              double(target.x)/4294967296.0,double(target.z)/4294967296.0);
+    Log(queued);
 }
 #ifdef MAP_TELEPORT_DEV
 // Dev builds only: greeneye\map-teleport\portrait-test.txt plays a prank script's three lines and

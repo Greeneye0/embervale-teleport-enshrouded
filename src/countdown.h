@@ -22,6 +22,11 @@ inline bool MapCentre(float mx,float my,float width,float height,Destination& ou
     if(x<0||z<0||x>width||z>height)return false;
     out={int64_t(x*4294967296.0),0,int64_t(z*4294967296.0)};return true;
 }
+// MapLiveTeleportOwner returns 1 for live, 2 for flat. Older builds
+// have no export (-1) and can still queue a live pick before dispatch.
+inline bool YieldFlatHold(int ownerAnswer,bool explicitPending) {
+    return ownerAnswer==1 || explicitPending;
+}
 struct Countdown {
     bool active=false;
     uint64_t started=0;
