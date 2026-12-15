@@ -1,10 +1,12 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #define _CRT_RAND_S
+#include "kiln_controls.h"
 #include <span>
 #include "travel.h"
 #include "protocol.h"
 #include "terrain.h"
+#include "chest_landing.h"
 #include "terrain_probe.h"
 #include "arrival.h"
 #include "altitude.h"
@@ -58,7 +60,7 @@ struct Pending {
     Journey trip{};bool journaled{},clientReady{},clientRestored{},recovery{};
     uint64_t retryAfter{};
     uint64_t armedAt{};bool applied{}; // when the game accepted the cast; whether its Teleport arrived
-    int64_t groundY{};bool groundRead{},groundLogged{},pitChecked{};uint64_t pitSince{}; // ground confirmation, see Ground()
+    int64_t groundY{},groundX{},groundZ{};bool groundRead{},groundLogged{},pitChecked{};uint64_t pitSince{}; // ground confirmation, see Ground()
     int64_t pinX{},pinY{},pinZ{}; // a map pin (pinY 0: none) or a level's spot; Ground() looks for the floor near it first
     Level level{}; // a dungeon map's level: the floor is searched in this band instead of round pinY
     uint8_t transform[56]{};bool haveTransform=false;
@@ -163,47 +165,84 @@ bool Opening(Pending& p,Destination first,Destination& target) {
     p.pitChecked=true;return true;
 }
 // The floor in one column: rays from FloorStarts down, the first surface FloorFits accepts (round a
-// pin: 12 m under to 3 m over it; in a level: inside its band).
-Surface PinColumn(const Pending& p,Destination& at,const char** reason) {
+// pin: 2 m under to 3 m over it; in a level: inside its band).
+Surface PinColumn(const Pending& p,Destination& at,const char** reason,const ChestPlatform* platform=nullptr,bool cover=false) {
     constexpr int64_t metre=4294967296LL;
     double starts[24];int n=FloorStarts(p.pinY,p.level,starts);
-    int64_t low=p.level?p.level.low:p.pinY-12*metre,high=p.level?p.level.high:p.pinY+3*metre;
+    int64_t low=p.level.low,high=p.level.high;
+    if(cover){starts[0]=Metres(high)+2.5;n=1;}
     for(int i=0;i<n;++i) {
         auto probe=at;int64_t top=0;
         auto surface=TopSurface(ray,hostWorld.terrain,hostWorld.realm,probe,reason,&top,starts[i]);
         if(surface==Surface::loading)return surface;
-        if(surface!=Surface::ready||!FloorFits(low,high,top,probe.y))continue;
+        if(surface!=Surface::ready)continue;
+        // A voxel ray passes through a placed boardwalk. Use its known top
+        // only over its footprint and only with a complete, clear ray.
+        if(platform&&platform->supports(probe))
+            probe.y=std::max(probe.y,int64_t(platform->top*metre));
+        if(p.level ? !FloorFits(low,high,top,probe.y) : !PinFloorFits(p.pinY,top,probe.y))continue;
         if(boundsKnown&&!PlausibleGround(true,bounds,probe,0))continue;
         at=probe;return Surface::ready;
     }
     return Surface::invalid;
+}
+// One ray on a voxel seam can miss the ground under part of the player.
+// Verify the footprint from the same clear height, then spawn slightly
+// above its highest contact. Explicit dungeon bands and chests have their
+// own placement rules.
+Surface SupportedPin(const Pending& p,Destination& at,const char** reason) {
+    auto result=PinColumn(p,at,reason);
+    if(result!=Surface::ready||p.level)return result;
+    constexpr int64_t m=4294967296LL;
+    int64_t highest=at.y,lowest=at.y;
+    for(int i=0;i<4;++i) {
+        auto edge=at;
+        (i<2?edge.x:edge.z)+=(i%2?1:-1)*m*2/5;
+        result=TopSurface(ray,hostWorld.terrain,hostWorld.realm,edge,reason,nullptr,Metres(at.y)+2.5);
+        if(result!=Surface::ready)return result;
+        highest=std::max(highest,edge.y);lowest=std::min(lowest,edge.y);
+        if(highest-lowest>m/4)return Surface::invalid;
+    }
+    at.y=highest+m/4;
+    return PlausibleGround(boundsKnown,bounds,at,0)?Surface::ready:Surface::invalid;
 }
 // A map pin's floor, or a floor in a dungeon map's level. The spot's own column first; a pin inside
 // rock (a fossil in a cave wall, an ore vein) or a spot on a wall has no open floor over it, so then
 // rings 2 to 9 m around it, eight points each: the nearest ring with a floor, and on it the floor
 // nearest the pin's height (a level: its top). Always searched from the spot itself (p.pinX/pinZ),
 // so the second reading repeats the first. Read twice, like Ground(). Invalid means no usable floor;
-// the request then lands on the top surface.
+// cancel the request instead of falling back to an unchecked surface.
 Surface PinFloor(Pending& p,Destination& target,const char** reason) {
     constexpr int64_t metre=4294967296LL;
     // beside a teleport pad: aim at the pad's own height (the band's top is 3 m over it), never on it
     const int64_t aim=p.level.beside?p.level.high-3*metre:p.level?p.level.low+(p.level.high-p.level.low)/2:p.pinY;
     Destination spot{p.pinX,aim,p.pinZ},best{};bool found=false;double away=0;
     Surface surface=Surface::invalid;
-    if(!p.level.beside) {
-        auto here=spot;surface=PinColumn(p,here,reason);
+    if(p.level.close) {
+        const auto* platform=PlatformForChest(spot);
+        surface=ChestLanding(spot,best,away,[&](Destination& point){return PinColumn(p,point,reason,platform);});
+        if(surface==Surface::invalid) {
+            surface=DigSiteLanding(spot,best,away,[&](Destination& point){return PinColumn(p,point,reason,nullptr,true);});
+            if(surface==Surface::ready&&!p.groundRead)Log("Map Teleport: verified ground over buried chest");
+        }
+        if(surface==Surface::ready&&platform&&platform->supports(best)&&!p.groundRead)
+            Log("Map Teleport: chest landing over a mapped boardwalk");
+        if(surface==Surface::loading){p.groundRead=false;return surface;}
+        found=surface==Surface::ready;
+    } else if(!p.level.beside) {
+        auto here=spot;surface=SupportedPin(p,here,reason);
         if(surface==Surface::loading){p.groundRead=false;return surface;}
         if(surface==Surface::ready){best=here;found=true;}
     }
-    // (a chest: from 2 m, as close as it stands clear of the chest; a pad or trap: from 3 m)
-    static constexpr double kRings[]={2.0,3.5,5.0,7.0,9.0},kBesideRings[]={3.0,4.0,5.0,7.0,9.0},kCloseRings[]={2.0,2.5,3.0,4.0,5.0,7.0,9.0};
-    std::span<const double> rings=p.level.close?std::span<const double>(kCloseRings):p.level.beside?std::span<const double>(kBesideRings):std::span<const double>(kRings);
+    // Ordinary pins and pads retain the wider search.
+    static constexpr double kRings[]={2.0,3.5,5.0,7.0,9.0},kBesideRings[]={3.0,4.0,5.0,7.0,9.0};
+    std::span<const double> rings=p.level.beside?std::span<const double>(kBesideRings):std::span<const double>(kRings);
     for(double radius:rings) {
-        if(found)break;
+        if(found||p.level.close)break;
         for(size_t i=0;i<8;++i) {
             double angle=double(i)*0.78539816339744831;
             auto point=spot;point.x+=int64_t(radius*std::cos(angle)*4294967296.0);point.z+=int64_t(radius*std::sin(angle)*4294967296.0);
-            surface=PinColumn(p,point,reason);
+            surface=SupportedPin(p,point,reason);
             if(surface==Surface::loading){p.groundRead=false;return surface;}
             if(surface!=Surface::ready)continue;
             auto off=[&](const Destination& d){return d.y>aim?d.y-aim:aim-d.y;};
@@ -226,16 +265,21 @@ Surface PinFloor(Pending& p,Destination& target,const char** reason) {
         char line[200];
         // From a dungeon map the top surface is the roof of the dungeon or a drop beside it (a teleport there
         // killed the player, 2026-11-25): the request is cancelled instead.
-        if(p.level)sprintf_s(line,"Map Teleport: no open floor in the dungeon level (%.1f to %.1f m, within 9 m); teleport cancelled",Metres(p.level.low),Metres(p.level.high));
-        else sprintf_s(line,"Map Teleport: no open floor near the map pin (%.1f m, within 9 m); landing on the surface",Metres(p.pinY));
+        if(p.level.close)sprintf_s(line,"Map Teleport: no supported landing beside chest at %.1f m; teleport cancelled",Metres(aim));
+        else if(p.level)sprintf_s(line,"Map Teleport: no open floor in the dungeon level (%.1f to %.1f m, within 9 m); teleport cancelled",Metres(p.level.low),Metres(p.level.high));
+        else sprintf_s(line,"Map Teleport: no open floor near the map pin (%.1f m, within 9 m); teleport cancelled",Metres(p.pinY));
         Log(line);
-        target.x=p.pinX;target.z=p.pinZ;p.pinY=0;p.groundRead=false;return Surface::invalid;
+        p.groundRead=false;return Surface::invalid;
+    }
+    if(p.level.close||!p.level) {
+        if(best.x!=p.groundX||best.z!=p.groundZ)p.groundRead=false;
+        p.groundX=best.x;p.groundZ=best.z;
     }
     target=best;
     if(!p.groundRead||!SameGround(p.groundY,target.y)){p.groundRead=true;p.groundY=target.y;return Surface::checking;}
     if(!p.groundLogged) {
         char line[200];
-        if(p.level.beside)sprintf_s(line,"Map Teleport: pin to land beside at %.1f m (a pad, chest or trap); landing on the floor at %.1f m, %.0f m from it",Metres(aim),Metres(target.y),away);
+        if(p.level.beside)sprintf_s(line,"Map Teleport: pin to land beside at %.1f m (a pad, chest or trap); landing on the floor at %.1f m, %.2f m from it",Metres(aim),Metres(target.y),away);
         else if(p.level)sprintf_s(line,"Map Teleport: dungeon level %.1f to %.1f m; landing on the floor at %.1f m, %.0f m from the spot",Metres(p.level.low),Metres(p.level.high),Metres(target.y),away);
         else sprintf_s(line,"Map Teleport: map pin at %.1f m; landing on the floor at %.1f m, %.0f m from the pin",Metres(p.pinY),Metres(target.y),away);
         Log(line);p.groundLogged=true;
@@ -249,7 +293,9 @@ Surface PinFloor(Pending& p,Destination& target,const char** reason) {
 Surface Ground(Pending& p,Destination& target,const char** reason=nullptr) {
     if(p.pinY||p.level){
         auto surface=PinFloor(p,target,reason);
-        if(surface!=Surface::invalid||p.level){if(reason&&surface==Surface::invalid)*reason="no open floor in the dungeon level";return surface;}
+        if(reason&&surface==Surface::invalid)*reason=p.level.close?"no supported landing beside chest":
+            p.level?"no open floor in the dungeon level":"no supported ground near the pin";
+        return surface;
     }
     int64_t top=0;auto first=target;
     auto surface=TopSurface(ray,hostWorld.terrain,hostWorld.realm,target,reason,&top);
@@ -546,7 +592,8 @@ bool Apply(void* ctx,void* descriptors) {
             Mark(wrapper);at<uint8_t>(component,0x48)=1;Record(p,Outcome::failed);p={};
             Log("Map Teleport: no terrain surface; movement cancelled");return true;
         }
-        if(p.deluxe&&!p.journaled) {
+        // A sky drop would leave a chest inside a tower or vault unreachable.
+        if(p.deluxe&&!p.journaled&&!p.level.close) {
             // Use the scene reset bounds, never the terrain grid's ceiling.
             // A newly loaded companion may not have observed scene setup yet.
             if(!boundsKnown||!HighDestination(bounds,p.target,p.target)) {
@@ -696,8 +743,8 @@ bool CallMatches(const GreeneyeHost* host,uint8_t* site,uint8_t* expected) {
 }
 }
 bool Init(const GreeneyeHost* host) {
-    if(host->modDir)settings=ReadSettings((std::wstring(host->modDir)+L"\\map-teleport.ini").c_str());
-    if(host->modDir&&!history.open(std::wstring(host->modDir)+L"\\map-teleport-history.txt"))Log("Map Teleport: history unavailable; first-use travel will fail closed");
+    if(host->modDir)settings=ReadSettings((kiln_controls::saves+L"map-teleport.ini").c_str());
+    if(host->modDir&&!history.open(kiln_controls::saves+L"map-teleport-history.txt"))Log("Map Teleport: history unavailable; first-use travel will fail closed");
     // Everything from the layout table (layout_table.cpp): the hook sites are the calls to the component iterator.
     using emb_layout::E;
     if(!E.travel)return false;

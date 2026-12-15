@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "kiln_controls.h"
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
@@ -110,6 +111,7 @@ void Ring(void*,float x,float y,float progress) {teleport::popup::DrawRing(x,y,p
 namespace inp=greeneye::input;
 inp::Binding travelBinding=inp::MakeBinding("Shift+Mouse1, Pad:LT+RT"),cancelBinding=inp::MakeBinding("Esc, Mouse2");
 std::wstring iniWide;std::string iniNarrow;inp::FileWatch iniWatch;
+inp::Binding fileTravel=travelBinding;
 void ReadBindings() {
     if(iniNarrow.empty()||!iniWatch.Changed(iniNarrow.c_str()))return;
     inp::Binding fallback=inp::MakeBinding("Shift+Mouse1, Pad:LT+RT");
@@ -130,6 +132,8 @@ void ReadBindings() {
         }
     };
     read("Travel",fallback,"Shift+Mouse1",travelBinding);
+    fileTravel=travelBinding;
+    kiln_controls::link.next=0;
     read("Cancel",inp::MakeBinding("Esc, Mouse2"),"Esc, Mouse2",cancelBinding);
     char line[200];sprintf_s(line,"Map Teleport: travel %s; cancel %s",inp::BindingToText(travelBinding).c_str(),inp::BindingToText(cancelBinding).c_str());Log(line);
 }
@@ -322,10 +326,9 @@ bool HoldTarget(void* client,uint8_t* state,float sx,float sy,float ox,float oy,
     return true;
 }
 bool MapFrame(void* widget,uint8_t* state) {
-    if(paused||broken) return false;
+    if(!kiln_controls::link.enabled||paused||broken) return false;
     bool consecutive=seen+1==frame || seen==frame;
     seen=frame;
-    ReadBindings();
     float x=0,y=0; bool chord=false; bool focused=Cursor(x,y), down=TravelKeyDown(&chord), pad=PadDown()&&Foreground();
     if(!consecutive) {Cancel("map frame gap");lastDown=down;lastPad=pad;swallow=false;}
     bool clicked=down&&!lastDown; lastDown=down;
@@ -404,12 +407,12 @@ void ApiFrame(void* app) {
     if(!apiPending.load(std::memory_order_acquire)) return;
     apiPending.store(false,std::memory_order_relaxed);
     auto* client=GameClient(app);
-    if(paused||broken||!client||!at<void*>(client,kClientWorld)) {Log("Map Teleport: requested teleport dropped (no world)");return;}
+    if(!kiln_controls::link.enabled||paused||broken||!client||!at<void*>(client,kClientWorld)) {Log("Map Teleport: requested teleport dropped (no world)");return;}
     Log(apiLevel?"Map Teleport: teleport requested to a spot with its height (the map mod's live view)":"Map Teleport: teleport requested by a dev tool");
     Dispatch(client,apiTarget,apiLevel,apiName);apiName.clear();
 }
 void EndFrame(void* app) {
-    if(paused||broken) {Cancel();return;}
+    if(!kiln_controls::link.enabled||paused||broken) {Cancel();return;}
     float x,y;
     // Recheck LMB here too: it can be released between map rendering and dispatch.
     if(seen!=frame) {Cancel("dispatch without map frame");return;}
@@ -583,6 +586,16 @@ void LoopHook(void* app) {
     greeneye::Lease lease;
     if(!lease) {nextLoop(app);return;}
     // This consumes UI commands; the map is drawn BETWEEN calls, not inside this function.
+    ReadBindings();
+    auto& controls=kiln_controls::link;
+    if(controls.Poll("map-teleport")) {
+        controls.Field(1,controls.enabled);
+        bool show=teleport::popup::Banners();
+        if(controls.Field(2,show) && WritePrivateProfileStringW(L"Messages",L"ShowBanners",show?L"true":L"false",iniWide.c_str()))
+            teleport::popup::Banners(show);
+        controls.Key(0,fileTravel,travelBinding);
+        controls.Done();
+    }
     currentApp=app;
     nextLoop(app); SafeStatus(app); SafeEnd(app); ++frame;
 }
@@ -596,6 +609,9 @@ void Resume(){paused=false;lastDown=true;lastPad=true;teleport::travel::Resume()
 GREENEYE_MOD_START {
     if(!greeneye::HostHasHooks(host)||!host->find||!host->read) return false;
     greeneye::UseHost(host);
+    kiln_controls::Storage(host->modDir,"map-teleport");
+    kiln_controls::Import(L"map-teleport.ini");
+    kiln_controls::Import(L"map-teleport-history.txt");
     bool serverSide=host->side==kGreeneyeServer;
     // Every game value is found in this build by the layout table; a feature whose values are missing is off.
     {
@@ -605,15 +621,15 @@ GREENEYE_MOD_START {
     }
     if(!E.travel||!E.protection){Log("Map Teleport: teleport is off in this game version (see the layout lines above)");return false;}
     if(!greeneye::ClaimProcess(L"MapTeleport",host)) return false;
-    if(host->modDir&&default_ini::WriteIfMissing(std::wstring(host->modDir)+L"\\map-teleport.ini"))Log("Map Teleport: map-teleport.ini was missing; wrote the defaults");
+    if(host->modDir&&default_ini::WriteIfMissing(kiln_controls::saves+L"map-teleport.ini"))Log("Map Teleport: map-teleport.ini was missing; wrote the defaults");
     if(!teleport::protection::Init(host)){Log("Map Teleport: protection bindings unavailable; disabled");return false;}
     if(!teleport::travel::Init(host)) {Log("Map Teleport: host bindings unavailable; disabled");return false;}
-    if(serverSide) {Log("Embervale Teleport 1.1.15: server companion loaded");return true;}
+    if(serverSide) {Log("Embervale Teleport 1.1.16: server companion loaded");return true;}
     if(!E.map_){Log("Map Teleport: the map hold is off in this game version; no UI hooks installed");return false;}
     root=E.root;
     if(!E.notice||!teleport::popup::Init(host,root))Log("Map Teleport: notices are off in this game version");
     if(host->modDir) {
-        iniWide=std::wstring(host->modDir)+L"\\map-teleport.ini";
+        iniWide=kiln_controls::saves+L"map-teleport.ini";
         char narrow[MAX_PATH*3]{};
         WideCharToMultiByte(CP_ACP,0,iniWide.c_str(),-1,narrow,sizeof(narrow),nullptr,nullptr);
         iniNarrow=narrow;
@@ -631,7 +647,7 @@ GREENEYE_MOD_START {
     nextLoop=reinterpret_cast<LoopFn>(host->hook(loop,reinterpret_cast<void*>(LoopHook),13,nullptr,0));
     nextPlay=reinterpret_cast<LoopFn>(host->hook(play,reinterpret_cast<void*>(PlayHook),18,nullptr,0));
     if(!nextMap||!nextLoop||!nextPlay) {paused=true;Log("Map Teleport: hook installation failed");return false;}
-    Log("Embervale Teleport 1.1.15: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
+    Log("Embervale Teleport 1.1.16: Shift+hold left mouse on world map for one second; early release cancels; no release delay");return true;
 }
 // Dev tools: teleport the local player to world x / z (metres), landing like a map hold. 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequest(double x,double z) {
@@ -645,7 +661,7 @@ extern "C" __declspec(dllexport) int MapTeleportRequest(double x,double z) {
 // found 3 m under to 4 m over that height, never on a roof above it. 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequestAt(double x,double y,double z) {
     if(!(x>=0&&x<=10240&&z>=0&&z<=10240&&y>0&&y<100000)) return 0;
-    if(paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
+    if(!kiln_controls::link.enabled||paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
     constexpr int64_t metre=4294967296LL;
     const int64_t at=int64_t(y*4294967296.0);
     // (1.5 m under to 2.5 m over: the height is the surface the view's own ray met, so the band only has to allow
@@ -659,7 +675,7 @@ extern "C" __declspec(dllexport) int MapTeleportRequestAt(double x,double y,doub
 // 12 m under to 3 m over its height, and with beside set landing beside it, not on it. 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequestPin(double x,double y,double z,int beside) {
     if(!(x>=0&&x<=10240&&z>=0&&z<=10240&&y>0&&y<100000)) return 0;
-    if(paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
+    if(!kiln_controls::link.enabled||paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
     constexpr int64_t metre=4294967296LL;
     const int64_t at=int64_t(y*4294967296.0);
     apiTarget={int64_t(x*4294967296.0),at,int64_t(z*4294967296.0)};apiLevel={at-12*metre,at+3*metre,beside!=0,beside==2}; // (2: a chest, close beside it)
@@ -672,16 +688,20 @@ extern "C" __declspec(dllexport) int MapTeleportRequestPin(double x,double y,dou
 // the dungeon's (or none), for the notices ("Wooden Chest in Ancient Spire", as from the dungeon map). 1 = queued.
 extern "C" __declspec(dllexport) int MapTeleportRequestLive(double x,double y,double z,int kind,const char* name,const char* place) {
     if(!(x>=0&&x<=10240&&z>=0&&z<=10240&&y>0&&y<100000)) return 0;
-    if(paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
+    if(!kiln_controls::link.enabled||paused||broken||apiPending.load(std::memory_order_acquire)) return 0;
     constexpr int64_t metre=4294967296LL;
     const int64_t at=int64_t(y*4294967296.0);
-    if(kind==1){apiTarget={int64_t(x*4294967296.0),at,int64_t(z*4294967296.0)};apiLevel={at-12*metre,at+3*metre,true};}
+    if(kind==1||kind==2){apiTarget={int64_t(x*4294967296.0),at,int64_t(z*4294967296.0)};apiLevel={at-12*metre,at+3*metre,true,kind==2};}
     else {apiTarget={int64_t(x*4294967296.0),0,int64_t(z*4294967296.0)};apiLevel={at-3*metre/2,at+5*metre/2};}
     std::string pin=name?NoDash(name):std::string(),where=place?NoDash(place):std::string();
     apiName=pin.empty()?where:where.empty()?pin:PinInDungeon(pin,where);
-    {char line[260];sprintf_s(line,"Map Teleport: live view asks for the %s at %.1f, %.1f, %.1f (%.120s)",kind==1?"pin":"spot",x,y,z,apiName.c_str());Log(line);}
+    {char line[260];sprintf_s(line,"Map Teleport: live view asks for the %s at %.1f, %.1f, %.1f (%.120s)",kind==2?"chest":kind==1?"pin":"spot",x,y,z,apiName.c_str());Log(line);}
     apiPending.store(true,std::memory_order_release);
     return 1;
+}
+// Separate export so older builds never interpret a chest as bare ground.
+extern "C" __declspec(dllexport) int MapTeleportRequestLiveChest(double x,double y,double z,const char* name,const char* place) {
+    return MapTeleportRequestLive(x,y,z,2,name,place);
 }
 GREENEYE_MOD_HOT {static const GreeneyeHot api{sizeof(GreeneyeHot),Prepare,Ready,Resume};return &api;}
 BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID) {if(reason==DLL_PROCESS_ATTACH) DisableThreadLibraryCalls(instance);return TRUE;}

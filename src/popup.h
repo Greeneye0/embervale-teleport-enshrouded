@@ -1,4 +1,5 @@
 #pragma once
+namespace teleport::popup { bool Banners(); void Banners(bool on); }
 #include "greeneye.h"
 #include "strings.h"
 #include <string>

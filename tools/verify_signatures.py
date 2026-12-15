@@ -22,17 +22,21 @@ for index,path in enumerate(paths):
   for offset in binding['iteratorCalls'][index+1]:
    site=matches[0]+offset
    assert data[site]==0xe8 and site+5+struct.unpack_from('<i',data,site+1)[0]==hits['next']
- source=(root/'src/travel.cpp').read_text()
- for pat in re.findall(r'host->find\("(48 8B C4[^"]+)"',source):assert len(find(data,pat))==1,('bounds',pat)
- chat=find(data,'40 55 56 41 54 41 55 41 57 48 83 EC 30 49 8B 41 08 33 ED');assert len(chat)==1
- receivers=re.findall(r'host->find\("(40 55 53[^"]+)"',source)
- assert sum(len(find(data,pat)) for pat in receivers)==1
+ layout=(root/'src/layout_table.cpp').read_text()
+ def signature(name):
+  declaration=re.search(r'constexpr char '+name+r'\[\]\s*=\s*([^;]+);',layout)
+  assert declaration, name
+  return ''.join(re.findall(r'"([^"]*)"',declaration.group(1)))
+ for name in ('kLimits','kChatAppend'):
+  assert len(find(data,signature(name)))==1,(path,name)
+ receivers=[signature(name) for name in ('kReceive','kReceiveOld')]
+ assert sum(len(find(data,pat)) for pat in receivers)==1,(path,'receive')
  if index==0:
   source=(root/'src/main.cpp').read_text()
   for pat in re.findall(r'host->find\("([^"]+)"',source): assert len(find(data,pat))==1,pat
   popup=(root/'src/popup.cpp').read_text()
   for pat in re.findall(r'Bind\(host,\w+,"([^"]+)"',popup):assert len(find(data,pat))==1,('popup',pat)
-  tails=find(data,'48 8D AC 24 ?? F8 FF FF 48 81 EC ?? ?? 00 00 48 8B 05 ?? ?? ?? ?? 4C 8B ?? 4C 8B ?? 08 33 C9');assert len(tails)==1,'map tail'
+  tails=find(data,signature('kMapTail'));assert len(tails)==1,'map tail'
   a=tails[0]
   assert data[a-16:a]==bytes.fromhex('48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57')
   assert a+0x16+struct.unpack_from('<i',data,a+0x12)[0]==0x287c4c8  # the UI root (0x283f4a8 up to the 11-04 build)

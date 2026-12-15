@@ -1,6 +1,7 @@
 #include "../src/countdown.h"
 #include "../src/protocol.h"
 #include "../src/terrain.h"
+#include "../src/chest_landing.h"
 #include "../src/settings.h"
 #include "../src/history.h"
 #include "../src/altitude.h"
@@ -25,6 +26,37 @@ template<class T> void Put(void* p,size_t at,T value){memcpy(static_cast<uint8_t
 }
 int main() {
  using namespace teleport;
+ {
+    constexpr int64_t m=4294967296LL;
+    Destination chest{5653*m,888*m,4071*m},landing{};
+    double away=0,starts[24]{};
+    assert(FloorStarts(0,{876*m,891*m,true,true},starts)==3&&starts[0]==890.55);
+    auto choose=[&](auto floor){
+        return ChestLanding(chest,landing,away,[&](Destination& p){
+            p.y=chest.y+int64_t(m*floor(double(p.x-chest.x)/m,double(p.z-chest.z)/m));
+            return Surface::ready;
+        });
+    };
+    assert(choose([](double,double){return 0.;})==Surface::ready&&away==1.6&&landing.x>chest.x);
+    assert(choose([](double,double){return -11.5;})==Surface::invalid);
+    assert(choose([](double,double){return 2.;})==Surface::invalid);
+    // A narrow ledge on the east and a wall to the north. Prefer the open side.
+    assert(choose([](double x,double z){return x>1.8?-11.5:z>0.1?3.:0.;})==Surface::ready);
+    assert(landing.x<chest.x+int64_t(1.5*m)&&landing.z<chest.z);
+    assert(choose([](double x,double z){return std::hypot(x,z)<1.1?2.:0.;})==Surface::invalid);
+    assert(choose([](double x,double z){return std::hypot(x,z)<1.51?-0.3:0.;})==Surface::ready);
+    Destination dig{int64_t(3483.489*m),int64_t(951.022*m),int64_t(4395.538*m)};
+    auto covered=[&](Destination& point){point.y=dig.y+int64_t(1.68*m);return Surface::ready;};
+    assert(DigSiteLanding(chest,landing,away,covered)==Surface::invalid);
+    assert(DigSiteLanding(dig,landing,away,covered)==Surface::ready && away==1.6 && landing.y>dig.y+m);
+    assert(DigSiteLanding(dig,landing,away,[&](Destination& p){
+        if(std::hypot(double(p.x-dig.x),double(p.z-dig.z))>m)return Surface::invalid;
+        return covered(p);
+    })==Surface::ready && away==0);
+    assert(DigSiteLanding(dig,landing,away,[](Destination&){return Surface::loading;})==Surface::loading);
+    assert(DigSiteLanding(dig,landing,away,[&](Destination& p){p.y=dig.y+4*m;return Surface::ready;})==Surface::invalid);
+    assert(ChestLanding(chest,landing,away,[](Destination&){return Surface::loading;})==Surface::loading);
+ }
  uint64_t poll=0;assert(ParsePoll("/mtp1 123",poll)&&poll==123);
  for(auto invalid:{"/mtp1 0","/mtp1 -1","/mtp1 123 extra","/mtp1  123","/mtp1 18446744073709551616"})assert(!ParsePoll(invalid,poll));
  Status status{};assert(ParseStatus("/mts1 123 1 2 3",status));
@@ -97,11 +129,11 @@ int main() {
      n=FloorStarts(1000*m,Level{},starts);assert(n==3&&starts[0]==1002.5&&starts[2]==1006.0);
      assert(FloorStarts(0,Level{100*m,164*m},starts)==22);
  }
- {   // A map pin's floor: open air above it, 12 m under to 3 m over the pin.
+ {   // A map pin's floor: open air above it, 2 m under to 3 m over the pin.
      constexpr int64_t m=4294967296LL;int64_t pin=1112*m;
      assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin));            // floor right under the pin
-     assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin-12*m));       // 12 m drop: still the pin's floor
-     assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin-13*m));      // further down: not
+     assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin-2*m));        // 2 m drop: still the pin's floor
+     assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin-3*m));      // further down: not
      assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin+int64_t(2.4*m))); // ray started inside rock
      assert(PinFloorFits(pin,pin+6*m,pin+3*m)&&!PinFloorFits(pin,pin+6*m,pin+int64_t(3.5*m))); // floor above the pin, up to 3 m
      assert(!PinFloorFits(pin,pin+40*m,pin+31*m));                // the vault's roof

@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "../src/layout_table.h"
 #include "../src/protection.h"
 #include "../src/native_signatures.h"
 #include "../src/physics_signatures.h"
@@ -50,9 +51,13 @@ bool Enter(void*){return true;}
 void Leave(){}
 void Log(const char* message){assert(!strstr(message,"fault")&&!strstr(message,"unavailable"));}
 void PrepareSites() {
+    auto& e=emb_layout::E;
+    e.protection=true;e.entity=reinterpret_cast<uint8_t*>(Entity);e.dirty=reinterpret_cast<uint8_t*>(Dirty);
+    e.next=functions[0]+1800;
+    unsigned index=0;
     const size_t offsets[5][2]={{0x34,0x4d0},{0x2a,0x160},{0x31,0x25e},{0x4c,0x955},{0x34,0x50d}};
     for(unsigned i=0;i<5;++i)for(auto offset:offsets[i]) {
-        auto site=functions[i]+offset;site[0]=0xe8;
+        auto site=functions[i]+offset;e.protectionCalls[index++]=site;site[0]=0xe8;
         Put(site,1,static_cast<int32_t>((functions[0]+1800)-(site+5)));
     }
 }

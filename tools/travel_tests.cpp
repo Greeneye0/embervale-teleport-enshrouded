@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "../src/layout_table.h"
 #include "../src/travel.h"
 #include "../src/journey.h"
 #include "../src/native_signatures.h"
@@ -63,8 +64,9 @@ template<class T>void Put(void* p,size_t n,T value){memcpy(static_cast<uint8_t*>
 template<class T>T Get(void* p,size_t n){T value;memcpy(&value,static_cast<uint8_t*>(p)+n,sizeof value);return value;}
 uint32_t* Entity(void* c,uint32_t* out){*out=static_cast<Context*>(c)->id;return out;}
 void Dirty(void*,uint64_t,uint64_t,uint64_t,uint16_t,uint8_t){}
-void* Ray(void* out,void*,const float*,const float*,const uint8_t*){
-    Put<uint8_t>(out,0x12,rayComplete);Put<uint8_t>(out,0x13,rayHit);Put<float>(out,4,rayHeight);return out;
+bool seam=false;
+void* Ray(void* out,void*,const float* from,const float*,const uint8_t*){
+    Put<uint8_t>(out,0x12,rayComplete);Put<uint8_t>(out,0x13,rayHit);Put<float>(out,4,seam&&std::abs(from[0]-8320.4f)<.01f?884.f:rayHeight);return out;
 }
 bool Iterate(void* c,void*,size_t){if(!yieldEntity||cursor++)return false;static_cast<Context*>(c)->id=1;return true;}
 void Receive(void*){}
@@ -123,7 +125,19 @@ int main(int argc,char** argv){
     GreeneyeHost host{};host.size=sizeof host;host.apiVersion=2;host.modDir=directory.c_str();
     host.find=Find;host.read=Read;host.redirectCall=Redirect;host.hook=Hook;host.log=Log;
     host.enter=[](void*){return true;};host.leave=[](){};greeneye::UseHost(&host);
-    SetupSites();assert(Init(&host)&&hookCount==4&&gateHook);
+    SetupSites();
+    // Supply the resolved layout directly, just as the loader does before Init.
+    auto& layout=emb_layout::E;
+    layout.travel=layout.gate_=true;layout.gateCall=functions[0]+0x10b8;
+    layout.entity=reinterpret_cast<uint8_t*>(Entity);layout.dirty=reinterpret_cast<uint8_t*>(Dirty);
+    layout.ray=reinterpret_cast<uint8_t*>(Ray);
+    layout.queueTeleport=reinterpret_cast<uint8_t*>(QueueDirect);layout.notify=reinterpret_cast<uint8_t*>(NotifyDirect);
+    layout.playerFirst=functions[0]+0x35;layout.playerMore=functions[0]+0x11c6;
+    layout.applyFirst=functions[1]+0x31;layout.applyMore=functions[1]+0x7be;
+    layout.receive=functions[2]+100;layout.chatAppend=functions[2]+200;
+    layout.limits=functions[2]+300;layout.ground=functions[2]+400;
+    layout.clientBounds=0x46a7e0;layout.clientStore=0xf8;layout.clientHandle=0x46a154;layout.clientWorld=0x47d4e0;
+    assert(Init(&host)&&hookCount==4&&gateHook);
     uint8_t manager[0xc0]{};
     Destination box[2]={{0,0,0},{10240LL*4294967296LL,2560LL*4294967296LL,10240LL*4294967296LL}};
     Put(manager,0xb0,box);Put<uint64_t>(manager,0xb8,1);
@@ -309,6 +323,59 @@ int main(int argc,char** argv){
         assert(result.destination.y==(deluxe&&known?2556LL*4294967296LL:int64_t(123.25*4294967296.0)));
         assert(result.destination.x==target.x&&result.destination.z==target.z);
     }
+    // Supplies Lost: reject a floor three metres below the note, move
+    // away from a seam under one foot, accept a broad stable surface.
+    Put<uint32_t>(grid.data(),0x10,7);
+    if(!deluxe)for(int mode:{0,1,2}) {
+        constexpr int64_t m=4294967296LL;
+        Destination note{8320*m,887*m,2984*m};
+        assert(SubmitLocal(1,note)==Submission::queued);
+        Put<uint32_t>(input,0x17c,7);Put<uint32_t>(control,0x54,7);
+        cursor=0;yieldEntity=true;assert(hooks[0](&context,playerDesc,sizeof playerDesc));
+        Put<uint32_t>(command,8,0x1cc90f15);Put<uint32_t>(control,0x54,8);
+        assert(!hooks[1](&context,playerDesc,sizeof playerDesc));
+        memset(component,0,sizeof component);position={};
+        rayHeight=mode?887.f:884.f;seam=mode==1;
+        if(mode){cursor=0;assert(!ObserveTest(&context,applyDesc,sizeof applyDesc));}
+        cursor=0;assert(ObserveTest(&context,applyDesc,sizeof applyDesc));
+        if(mode) {
+            memcpy(&position,component,sizeof position);
+            assert(position.y==note.y+m/4);
+            assert((position.x!=note.x||position.z!=note.z)==seam);
+        } else assert(Get<uint8_t>(component,0x48)==1);
+        assert(!hooks[3](&context,applyDesc,sizeof applyDesc));
+        assert(Latest(1).outcome==(mode?Outcome::arrived:Outcome::failed));
+        rayHeight=123.25f;seam=false;
+    }
+    // Replay a tower chest with the lower roof as the only surface, then
+    // with a supported floor at chest height. Also exercise deluxe hosts.
+    Put<uint32_t>(grid.data(),0x10,6); // 8192 m across, 2048 m high
+    for(int mode:{0,1,2,3}) {
+        const bool platform=mode>=2, supported=mode==1||mode==2;
+        constexpr int64_t m=4294967296LL;
+        Destination chest{5653*m,888*m,4071*m};
+        if(platform)chest={int64_t(5652.99121*m),int64_t(888.07294*m),int64_t(4070.92773*m)};
+        assert(SubmitLocal(1,chest,{chest.y-12*m,chest.y+3*m,true,true})==Submission::queued);
+        Put<uint32_t>(input,0x17c,7);Put<uint32_t>(control,0x54,7);
+        cursor=0;yieldEntity=true;assert(hooks[0](&context,playerDesc,sizeof playerDesc));
+        Put<uint32_t>(command,8,0x1cc90f15);Put<uint32_t>(control,0x54,8);
+        assert(!hooks[1](&context,playerDesc,sizeof playerDesc));
+        memset(component,0,sizeof component);position={};
+        rayHeight=platform?(mode==2?872.f:889.f):supported?888.f:876.5f;
+        if(supported){cursor=0;assert(!ObserveTest(&context,applyDesc,sizeof applyDesc));}
+        cursor=0;assert(ObserveTest(&context,applyDesc,sizeof applyDesc));
+        if(supported) {
+            memcpy(&position,component,sizeof position);
+            if(platform) {
+                assert(std::abs(position.y/double(m)-888.)<.01);
+                assert(std::hypot(position.x/double(m)-5651.80432,position.z/double(m)-4071.80396)<1.6);
+            } else assert(position.y==chest.y&&position.x==chest.x+int64_t(1.6*m)&&position.z==chest.z);
+        } else assert(Get<uint8_t>(component,0x48)==1);
+        assert(!hooks[3](&context,applyDesc,sizeof applyDesc));
+        assert(Latest(1).outcome==(supported?Outcome::arrived:Outcome::failed));
+        rayHeight=123.25f;
+    }
+    Put<uint32_t>(grid.data(),0x10,3);
     {   // A cast the player jumps out of: accepted, but its Teleport never reaches Apply.
         assert(Local(1,target));
         Put<uint32_t>(input,0x17c,7);Put<uint32_t>(control,0x54,7);

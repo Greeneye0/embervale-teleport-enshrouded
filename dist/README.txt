@@ -1,4 +1,4 @@
-EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.15
+EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.16
 ==========================================================================
 
 Open the world map, hold Shift and hold the left mouse button on any spot for one second.
@@ -34,7 +34,7 @@ The mod has to be on the server AND on the game of every player who wants to tel
        greeneye\map-teleport\...
 4. Start the server.
 5. Check it loaded: greeneye\loader.log in the server folder should contain
-   "Embervale Teleport 1.1.15: server companion loaded".
+   "Embervale Teleport 1.1.16: server companion loaded".
 Players: each player installs the mod on their own game as above. Players without the mod
 can still join and play; they just can't teleport, and see nothing from the mod.
 Settings: the server's own map-teleport.ini decides how teleports behave for everyone on
@@ -109,7 +109,7 @@ GOOD TO KNOW
 
 CHANGES
 -------
-1.1.15
+1.1.16
 - Sturdier against game updates. The mod, in the game and on a dedicated server, now looks up
   what it needs in the game each time it starts. If a game update changes something, only the
   parts that need it switch off and the rest keeps working: for example, you still teleport,
@@ -117,7 +117,7 @@ CHANGES
   greeneye\loader.log says what was switched off (the lines start with "Map Teleport:").
   On a dedicated server, update the server's copy too.
 - With The Worst Map Mod, a hold on a chest lands you about 2 m from it instead of 3 m or more.
-  On a dedicated server the server needs 1.1.15 too; an older server keeps the old distance.
+  On a dedicated server the server needs 1.1.16 too; an older server keeps the old distance.
 
 1.1.14
 - Works with the Enshrouded update of December 1, 2026.

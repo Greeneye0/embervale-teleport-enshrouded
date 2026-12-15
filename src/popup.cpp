@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "kiln_controls.h"
 #include "popup.h"
 #include "settings.h"
 #include "layout_table.h"
@@ -32,7 +33,9 @@ std::atomic<int> forced{-1},detected{-1}; // -1: not known yet (English)
 uint64_t nextDetect=0;
 Begin begin{};End end{},endLayer{},endLabel{};Size size{};Layer layer{};Named named{};Opaque opaque{};Label label{};DrawImage draw{};
 void** root=nullptr;
-std::mutex mutex;std::string heading,body;uint64_t until=0,started=0,revealMs=0;bool ready=false,showBanners=true;Mood hostMood=Mood::none;
+std::mutex mutex;std::string heading,body;uint64_t until=0,started=0,revealMs=0;bool ready=false;
+std::atomic<bool> showBanners{true};
+Mood hostMood=Mood::none;
 uint64_t Pack(float x,float y){float xy[]={x,y};uint64_t value;memcpy(&value,xy,8);return value;}
 struct Widget {alignas(16) uint8_t raw[0x80]{};void* handle(){return at<void*>(raw,8);}};
 struct Box {
@@ -139,9 +142,11 @@ void Body(const std::string& message,const std::vector<std::string>& lines,size_
     }
 }
 }
+bool Banners(){return showBanners;}
+void Banners(bool on){showBanners=on;}
 bool Init(const GreeneyeHost* host,void** uiRoot) {
     if(host->modDir){
-        auto ini=std::wstring(host->modDir)+L"\\map-teleport.ini";
+        auto ini=kiln_controls::saves+L"map-teleport.ini";
         showBanners=ReadShowBanners(ini.c_str());forced=ReadLanguage(ini.c_str());
     }
     root=uiRoot;bool ok=true;
