@@ -6,15 +6,17 @@ Choose a point on the world map to teleport there.
 
 Download **Embervale-Teleport-1.1.16.zip** from [Releases](https://github.com/Greeneye0/embervale-teleport-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
-**Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. Skip the `kiln` folder. Keep existing settings and saves. On Linux or Steam Deck, follow `LINUX.txt`.
+**Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
 **Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep both entries enabled, even if their names match. Greeneye runs the mod and Kiln provides the controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and enter a world before checking or changing settings. The main menu may show defaults until the first sync.
 
 ### Switching from standalone to Kiln
 
-Back up `greeneye/map-teleport` outside the game folder and leave the original folder in place. Keep the settings and player data. If moving all your manually installed Greeneye mods, move their standalone Greeneye loader (`dbgcore.dll` on Windows) to the backup before launching. Leave unrelated DLLs alone. If other mods still rely on that loader, check their requirements first. Follow the Kiln steps above and check your settings before cleaning up.
+1. Close Enshrouded. Leave the `greeneye` folder in place so the mod can keep using your settings and player data.
+2. On Windows, if you're moving all your Greeneye mods to Kiln, move the standalone Greeneye loader (`dbgcore.dll`) out of the game folder. If another mod still needs it, leave it in place and check that mod's instructions before switching.
+3. Follow the Kiln steps above.
 
-If you already used **Add Mod**, import the universal ZIP into the same profile. Keep both current entries enabled. Removing the Greeneye entry leaves only the controls.
+**Already using Kiln?** Import the updated ZIP into the same profile with **Add Mod**. Leave both entries enabled.
 
 Open the world map, hold **Shift** and hold the **left mouse button** on a spot for one second. The map closes and you travel there with the game's own teleport animation, landing on the ground at that spot.
 
