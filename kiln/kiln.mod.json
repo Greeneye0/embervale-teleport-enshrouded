@@ -1,8 +1,12 @@
 {
   "id": "map-teleport-controls",
-  "name": "Embervale Teleport",
+  "name": "Embervale Teleport - Optional Kiln Settings",
   "author": "GreeneyeDS",
   "side": "client",
+  "settingsFor": {
+    "engine": "greeneye",
+    "id": "map-teleport"
+  },
   "apiVersion": "0.2",
   "version": "1.1.16",
   "entryAssembly": "MapTeleportControls.dll",
