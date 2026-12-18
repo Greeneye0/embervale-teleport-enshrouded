@@ -1,4 +1,4 @@
-EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.17
+EMBERVALE TELEPORT - MAP BASED TELEPORT  -  Enshrouded mod, version 1.1.18
 ==========================================================================
 
 Open the world map, hold Shift and hold the left mouse button on any spot for one second.
@@ -34,7 +34,7 @@ The mod has to be on the server AND on the game of every player who wants to tel
        greeneye\map-teleport\...
 4. Start the server.
 5. Check it loaded: greeneye\loader.log in the server folder should contain
-   "Embervale Teleport 1.1.17: server companion loaded".
+   "Embervale Teleport 1.1.18: server companion loaded".
 Players: each player installs the mod on their own game as above. Players without the mod
 can still join and play; they just can't teleport, and see nothing from the mod.
 Settings: the server's own map-teleport.ini decides how teleports behave for everyone on
@@ -109,6 +109,9 @@ GOOD TO KNOW
 
 CHANGES
 -------
+1.1.18
+- Kiln no longer warns about a clash when this mod and another Greeneye mod change the same game function: the Greeneye loader runs both. Needs Kiln 0.2.0-dev.33.15 or newer.
+
 1.1.17
 - Map pins that float a little above their ground, such as some Hollow Halls entrances, are now valid landing spots: the check for the floor under a pin now reaches 7.5 m down instead of 2 m (still under the height where fall damage starts).
 - Optional Kiln settings: pictures for Enabled and Show banners.

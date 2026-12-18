@@ -4,7 +4,7 @@ Choose a point on the world map to teleport there.
 
 ## One ZIP for standalone and Kiln
 
-Download **Embervale-Teleport-1.1.17.zip** from [Releases](https://github.com/Greeneye0/embervale-teleport-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Embervale-Teleport-1.1.18.zip** from [Releases](https://github.com/Greeneye0/embervale-teleport-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
