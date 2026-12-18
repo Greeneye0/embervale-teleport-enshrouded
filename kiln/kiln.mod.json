@@ -1,7 +1,8 @@
 {
   "id": "map-teleport-controls",
-  "name": "Embervale Teleport - Optional Kiln Settings",
+  "name": "Embervale Teleport Settings",
   "author": "GreeneyeDS",
+  "url": "https://www.nexusmods.com/enshrouded/mods/219",
   "side": "client",
   "settingsFor": {
     "engine": "greeneye",
@@ -10,5 +11,8 @@
   "apiVersion": "0.2",
   "version": "1.1.16",
   "entryAssembly": "MapTeleportControls.dll",
-  "description": "Choose a spot on the world map to teleport there."
+  "description": "Adds Embervale Teleport's settings and keys to Kiln. The mod also works without this. Choose a spot on the world map to teleport there.",
+  "dependencies": {
+    "kiln": ">=0.2.0-dev.33.7"
+  }
 }

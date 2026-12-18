@@ -9,9 +9,11 @@ namespace MapTeleportControls;
 
 public sealed class Preferences
 {
-[Comment("Allow local travel requests. Host checks continue to run. Disable both launcher entries to skip loading next time.")]
+[Comment("Hold the teleport key over a spot on the world map to travel there. Host checks continue when this is off. Disable both launcher entries to skip loading next time.")]
+    [PreviewImage("previews/map-hold.png")]
     public bool Enabled { get; set; } = true;
     [Comment("Show travel countdowns and messages on screen.")]
+    [PreviewImage("previews/countdown.png")]
     public bool ShowBanners { get; set; } = true;
 }
 
@@ -26,7 +28,7 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>s.ShowBanners?1:0,(s,v)=>s.ShowBanners=v!=0,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
-("Travel","Map hold")
+("Travel","Teleport on the map (hold)")
     };
     readonly List<KeyBinding> keys = new();
     readonly List<int> defaults = new();
@@ -106,7 +108,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
             if(separateColor && i>=6 && i<=8)continue;
             var f=Fields[i];
             int want=f.Read(prefs), offset=4*(i+1);
-            if(want!=last[i] || (initial && i==0 && want==0)){
+            if(want!=last[i] || (initial && i==0 && want==0) ||
+               (initial && Id=="continue" && i==1 && want==1)){ // a hidden address stays hidden
                 view.Write(128+offset,Math.Clamp(want,f.Min,f.Max)-f.Min+1);
                 last[i]=want;
             } else if(view.ReadInt32(128+offset)==0){

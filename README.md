@@ -4,11 +4,11 @@ Choose a point on the world map to teleport there.
 
 ## One ZIP for standalone and Kiln
 
-Download **Embervale-Teleport-1.1.16.zip** from [Releases](https://github.com/Greeneye0/embervale-teleport-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Embervale-Teleport-1.1.17.zip** from [Releases](https://github.com/Greeneye0/embervale-teleport-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
-**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep the Greeneye entry enabled to run the mod. Enable **Embervale Teleport - Optional Kiln Settings** to use Kiln’s controls, or turn off just that entry for the original controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and enter a world before checking or changing settings. The main menu may show defaults until the first sync.
+**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep the Greeneye entry enabled to run the mod. Enable **Embervale Teleport Settings** to use Kiln’s controls, or turn off just that entry for the original controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and enter a world before checking or changing settings. The main menu may show defaults until the first sync.
 
 ### Switching from standalone to Kiln
 

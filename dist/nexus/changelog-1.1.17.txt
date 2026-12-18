@@ -1,0 +1,2 @@
+- Map pins that float a little above their ground, such as some Hollow Halls entrances, are now valid landing spots: the check for the floor under a pin now reaches 7.5 m down instead of 2 m (still under the height where fall damage starts).
+- Optional Kiln settings: pictures for Enabled and Show banners.

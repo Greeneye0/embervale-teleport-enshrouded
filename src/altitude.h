@@ -43,7 +43,7 @@ inline bool PlausibleGround(bool boundsKnown,const WorldBounds& bounds,Destinati
     return true;
 }
 // A floor for a map pin (y = the pin's height): the ray must have started in open air, with
-// at least two metres between its start and the hit, and the hit must lie between 2 m under
+// at least two metres between its start and the hit, and the hit must lie between 7.5 m under
 // and 3 m over the pin. Anything else (a start inside rock, a roof far above a vault's pin, a
 // drop far below it) is not the pin's floor.
 inline bool FloorFits(int64_t low,int64_t high,int64_t rayTop,int64_t floor){
@@ -52,7 +52,9 @@ inline bool FloorFits(int64_t low,int64_t high,int64_t rayTop,int64_t floor){
 }
 inline bool PinFloorFits(int64_t pinY,int64_t rayTop,int64_t floor){
     constexpr int64_t metre=4294967296LL;
-    return FloorFits(pinY-2*metre,pinY+3*metre,rayTop,floor)&&rayTop-floor>=metre*5/2;
+    // 7.5 m: a place's pin can float over its ground (a Hollow Halls entrance 2.5 m, refused by the old 2 m limit,
+    // 2026-12-17); kept under the 8 m where the game's fall damage starts.
+    return FloorFits(pinY-metre*15/2,pinY+3*metre,rayTop,floor)&&rayTop-floor>=metre*5/2;
 }
 // Where the rays for a floor start: over a pin 2.5, 4 and 6 m above it (a start inside rock moves
 // up); in a level, from 2.5 m over its top down to 2 m over its bottom, every 3 m (a start inside

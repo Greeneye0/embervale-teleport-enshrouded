@@ -165,7 +165,7 @@ bool Opening(Pending& p,Destination first,Destination& target) {
     p.pitChecked=true;return true;
 }
 // The floor in one column: rays from FloorStarts down, the first surface FloorFits accepts (round a
-// pin: 2 m under to 3 m over it; in a level: inside its band).
+// pin: 7.5 m under to 3 m over it; in a level: inside its band).
 Surface PinColumn(const Pending& p,Destination& at,const char** reason,const ChestPlatform* platform=nullptr,bool cover=false) {
     constexpr int64_t metre=4294967296LL;
     double starts[24];int n=FloorStarts(p.pinY,p.level,starts);

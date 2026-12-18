@@ -129,11 +129,13 @@ int main() {
      n=FloorStarts(1000*m,Level{},starts);assert(n==3&&starts[0]==1002.5&&starts[2]==1006.0);
      assert(FloorStarts(0,Level{100*m,164*m},starts)==22);
  }
- {   // A map pin's floor: open air above it, 2 m under to 3 m over the pin.
+ {   // A map pin's floor: open air above it, 7.5 m under to 3 m over the pin.
      constexpr int64_t m=4294967296LL;int64_t pin=1112*m;
      assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin));            // floor right under the pin
-     assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin-2*m));        // 2 m drop: still the pin's floor
-     assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin-3*m));      // further down: not
+     assert(PinFloorFits(pin,pin+int64_t(2.5*m),pin-15*m/2));     // 7.5 m drop: still the pin's floor
+     assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin-15*m/2-1)); // further down: not
+     // the Springlands Hollow Halls entrance: its pin floats 2.5 m over the floor (rays from 2.5, 4 and 6 m up)
+     for(double lift:{2.5,4.0,6.0})assert(PinFloorFits(int64_t(981.5*m),int64_t((981.5+lift)*m),979*m));
      assert(!PinFloorFits(pin,pin+int64_t(2.5*m),pin+int64_t(2.4*m))); // ray started inside rock
      assert(PinFloorFits(pin,pin+6*m,pin+3*m)&&!PinFloorFits(pin,pin+6*m,pin+int64_t(3.5*m))); // floor above the pin, up to 3 m
      assert(!PinFloorFits(pin,pin+40*m,pin+31*m));                // the vault's roof
